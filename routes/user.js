@@ -155,6 +155,10 @@ router.post(
       return res.status(409).json({ error: 'Username already taken' });
     }
 
+    if (email && db.prepare('SELECT id FROM users WHERE email = ? COLLATE NOCASE').get(email)) {
+      return res.status(409).json({ error: 'Email already taken' });
+    }
+
     const id = randomUUID();
     const hash = authService.hashPassword(password);
 
@@ -180,7 +184,8 @@ router.get(
   (req, res) => {
     const valid = inviteService.validateInvite(req.query.key);
     if (!valid) return res.status(400).json({ error: 'Invalid or expired invite code' });
-    res.sendStatus(200);
+    // JSON, not plain "OK": the player page reads an unparsable body as an invalid invite.
+    res.json({ result: 'ok' });
   }
 );
 

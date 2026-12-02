@@ -318,7 +318,7 @@ const spec = {
             content: { 'application/json': { schema: { type: 'object', properties: { refreshToken: { type: 'string' } } } } },
           },
           400: { description: 'Validation error or invalid invite', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
-          409: { description: 'Username already taken' },
+          409: { description: 'Username or email already taken' },
           429: { description: 'Rate limit exceeded' },
         },
       },
