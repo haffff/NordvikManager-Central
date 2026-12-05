@@ -53,7 +53,7 @@ Questions go to the provider on the API key's account, so its owner pays for eve
 
 ### Turning it on in a game (GMs)
 
-In the game, open **Settings → AI assistant**:
+In the game, open **Settings → Game → AI**:
 
 - **Answer /ai in this game:** off at first.
 - **Who may ask:** only GMs (the default), or every player.
@@ -62,13 +62,13 @@ In the game, open **Settings → AI assistant**:
   - **Whoever asks** (the default): it answers in the asker's name, with the asker's rights.
   - **An AI player** (for example a *Narrator*): it always answers as that player, with that player's rights, whoever asks. Give that player only the rights the assistant should have. Removing that AI player sets this back to whoever asks.
 
-Players see in the same window whether `/ai` works in the game and who may ask.
+Players see in **Settings → Player → AI** whether `/ai` works in the game and who may ask.
 
 ## Connect your own AI app
 
 You can connect an AI app that supports MCP to the game: Claude Code, Claude Desktop, Copilot in VS Code, or Cursor. It then plays as you, or as an AI player you may drive. It uses your own subscription or key, and nothing goes through the server's owner's account.
 
-1. In the game, open **Settings → Connect an AI**.
+1. In the game, open **Settings → Player → AI** (GMs also find it in **Settings → Game → AI**).
 2. Choose who it acts as: **you**, or an AI player you may drive.
 3. Give the connection a name (for example *Claude on my laptop*) and choose how long it works, then **Make connection**.
 4. Copy the setup for your app. **The token is shown only once.** Then do what the tab says:
