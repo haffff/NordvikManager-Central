@@ -20,6 +20,7 @@ AI is off in every game until a GM turns it on. In the game, open **Settings →
 
 - **Enable LLMs:** lets AI models act in this game, through the AI assistant and through connected AI apps. While it's off, neither can do anything, and connected apps stop working until it's back on (their connections aren't removed). Players see only that AI is off.
 - **Enable AI players:** lets GMs add [AI players](#ai-players), and lets an AI act as one. While it's off, no AI acts as an AI player, and the ones already in the game stay but do nothing. It needs **Enable LLMs** on.
+- **Allow changing the game:** lets AIs build and change the game: tokens, cards, maps, turn order, layouts, actions and settings (see [What the AI can do](#what-the-ai-can-do)). While it's off, they only play: chat, roll, move tokens, change properties, end turns and run actions. It needs **Enable LLMs** on.
 
 Only a GM changes these, by hand: an AI can't switch them.
 
@@ -121,7 +122,7 @@ Every tool works only as far as the player the AI acts as may: an AI playing a p
 | `get_turn_order`, `end_turn` | The turn order, and ending the turn. |
 | `list_actions`, `run_action` | The game's [actions](/addon-guide/actions/overview), and running one. |
 
-**Building the game** (mostly GMs: each needs the same rights as doing it by hand)
+**Building the game** (only while the game has **Allow changing the game** on; mostly GMs: each needs the same rights as doing it by hand)
 
 | Area | Tools | Does |
 |---|---|---|
