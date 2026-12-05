@@ -1,7 +1,7 @@
 'use strict';
 
 const express = require('express');
-const { body, query } = require('express-validator');
+const { body } = require('express-validator');
 const rateLimit = require('express-rate-limit');
 
 const config = require('../../config/config');
@@ -10,7 +10,15 @@ const userService = require('../../services/userService');
 const mailer = require('../../services/mailer');
 const logger = require('../../logger');
 const auth = require('../../middleware/auth');
-const { validate, emailField, newPasswordField, NICKNAME_MAX } = require('../../middleware/validate');
+const {
+  validate,
+  emailField,
+  newPasswordField,
+  passwordField,
+  bodyText,
+  queryId,
+  NICKNAME_MAX,
+} = require('../../middleware/validate');
 const { clearAuthCookies, signIn } = require('./tokens');
 
 // The signed-in user's own account (the profile page, static/profile/), public profiles,
@@ -24,17 +32,17 @@ const router = express.Router();
 async function checkCurrentPassword(req, res) {
   const user = userService.findById(req.user.id);
   if (!user) {
-    res.status(401).json({ error: 'Authentication required' });
+    res.status(401).json({ error: 'You need to sign in to do this.' });
     return null;
   }
   if (!(await authService.comparePassword(req.body.currentPassword, user.password_hash))) {
-    res.status(401).json({ error: 'Current password is incorrect' });
+    res.status(401).json({ error: 'Your current password is incorrect.' });
     return null;
   }
   return user;
 }
 
-const currentPasswordField = () => body('currentPassword').isString().notEmpty().isLength({ max: 128 });
+const currentPasswordField = () => passwordField('currentPassword', 'Your current password');
 
 // GET /api/user/userinfo
 // `admin`, `userName` and `email` are what the clients read; `id` and `nickname` came later.
@@ -56,7 +64,7 @@ router.get('/userinfo', auth, (req, res) => {
 // list shows it, and the profile page's public view (/profile?userId=).
 router.get(
   '/profile',
-  [query('userId').trim().notEmpty().isLength({ max: 64 })],
+  [queryId('userId', 'The user id (userId)')],
   validate,
   (req, res) => {
     const user = userService.findById(req.query.userId);
@@ -69,7 +77,7 @@ router.get(
 router.get(
   '/GetUserNameById',
   auth,
-  [query('id').trim().notEmpty()],
+  [queryId('id', 'The user id (id)')],
   validate,
   (req, res) => {
     const user = userService.findById(req.query.id);
@@ -82,7 +90,7 @@ router.get(
 router.post(
   '/account/nickname',
   auth,
-  [body('nickname').optional({ values: 'null' }).isString().trim().isLength({ max: NICKNAME_MAX })],
+  [bodyText('nickname', { label: 'Nickname', optional: true, max: NICKNAME_MAX })],
   validate,
   (req, res) => {
     const user = userService.update(req.user.id, { nickname: req.body.nickname || null });
@@ -99,7 +107,7 @@ router.post(
   async (req, res) => {
     const email = req.body.email || null;
     if (email && userService.emailTaken(email, req.user.id)) {
-      return res.status(409).json({ error: 'Email already in use' });
+      return res.status(409).json({ error: "This email address is already used by another account." });
     }
     if (!(await checkCurrentPassword(req, res))) return;
     const user = userService.update(req.user.id, { email });
@@ -150,7 +158,7 @@ const recoveryLimiter = (limit) =>
     limit,
     standardHeaders: true,
     legacyHeaders: false,
-    message: { error: 'Too many attempts, please try again later' },
+    message: { error: 'Too many password recovery attempts from your address. Please wait an hour and try again.' },
   });
 
 const FORGOT_ANSWER = {
@@ -164,14 +172,14 @@ router.post(
   '/forgotpassword',
   recoveryLimiter(5),
   [
-    body('login').isString().trim().notEmpty().isLength({ max: 254 }),
+    bodyText('login', { label: 'Username or email', max: 254 }),
     // An email is normalized the way it was when stored (middleware/validate.js emailField).
     body('login').if(body('login').contains('@')).normalizeEmail(),
   ],
   validate,
   (req, res) => {
     if (!config.passwordRecoveryEnabled()) {
-      return res.status(404).json({ error: 'Password recovery by email is not set up on this server' });
+      return res.status(404).json({ error: 'Password recovery by email is not set up on this server. Ask an administrator to reset your password.' });
     }
     res.json(FORGOT_ANSWER);
 
@@ -195,10 +203,10 @@ router.post(
 router.post(
   '/resetpasswordtoken',
   recoveryLimiter(20),
-  [body('token').isString().trim().notEmpty().isLength({ max: 200 }), newPasswordField('newPassword')],
+  [bodyText('token', { label: 'The reset token', max: 200 }), newPasswordField('newPassword')],
   validate,
   async (req, res) => {
-    const invalid = () => res.status(400).json({ error: 'This reset link is invalid or has expired' });
+    const invalid = () => res.status(400).json({ error: 'This reset link is invalid, already used or expired (links last one hour). Ask for a new one.' });
     // Checked before the hash, used up after it: a wrong link costs no hash, and a hash the
     // server is too busy for (503) leaves the link usable.
     if (!authService.peekPasswordResetToken(req.body.token)) return invalid();
@@ -244,15 +252,15 @@ router.post(
   '/KeyboardBindings',
   auth,
   [
-    body().isObject().withMessage('Body must be an object'),
+    body().isObject().withMessage('The body must be a JSON object mapping key combinations to commands.'),
     body().custom((bindings) => {
       if (Array.isArray(bindings)) {
-        throw new Error('Body must be an object, not an array');
+        throw new Error('The body must be a JSON object mapping key combinations to commands, not an array.');
       }
 
       const entries = Object.entries(bindings);
       if (entries.length > MAX_KEYBOARD_BINDINGS) {
-        throw new Error(`Too many bindings (max ${MAX_KEYBOARD_BINDINGS})`);
+        throw new Error(`Too many key bindings: at most ${MAX_KEYBOARD_BINDINGS}.`);
       }
 
       for (const [key, value] of entries) {

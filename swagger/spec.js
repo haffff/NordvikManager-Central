@@ -8,7 +8,11 @@ const spec = {
     description:
       'Central authentication, game session management, and WebRTC signaling server.\n\n' +
       '**Auth:** Login via `POST /api/user/login` — the server sets an `Authorization` HttpOnly cookie automatically. ' +
-      'All protected endpoints read that cookie. Use the **Authorize** button below to set it for Swagger requests.',
+      'All protected endpoints read that cookie. Use the **Authorize** button below to set it for Swagger requests.\n\n' +
+      '**Errors:** every answer that is not a success is JSON `{ "error": "<what went wrong and what to do>" }`. ' +
+      'A 400 from input checks also carries `errors: [{ path, msg }]`, one per field. A body that is not JSON is a 400 ' +
+      '(malformed) or 415 (another content type); an unknown /api path a 404; a server fault a 500 with a `reference` ' +
+      'that is also in the server log.',
   },
   servers: [{ url: '/', description: 'This server' }],
 

@@ -1,7 +1,7 @@
 'use strict';
 
 const express = require('express');
-const { body, query } = require('express-validator');
+const { body } = require('express-validator');
 const rateLimit = require('express-rate-limit');
 
 const config = require('../../config/config');
@@ -9,7 +9,15 @@ const authService = require('../../services/authService');
 const inviteService = require('../../services/inviteService');
 const signupGuard = require('../../services/signupGuard');
 const userService = require('../../services/userService');
-const { validate, emailField, usernameField, newPasswordField } = require('../../middleware/validate');
+const {
+  validate,
+  emailField,
+  usernameField,
+  newPasswordField,
+  passwordField,
+  bodyText,
+  queryText,
+} = require('../../middleware/validate');
 const { REFRESH_COOKIE, clearAuthCookies, sendTokens, signIn } = require('./tokens');
 
 // Signing in and out, refreshing, and registering.
@@ -23,7 +31,7 @@ const loginLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   skipSuccessfulRequests: true,
-  message: { error: 'Too many login attempts, please try again later' },
+  message: { error: 'Too many failed sign-in attempts from your address. Please wait 15 minutes and try again.' },
 });
 
 const registerLimiter = rateLimit({
@@ -31,7 +39,7 @@ const registerLimiter = rateLimit({
   limit: 5,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: 'Too many registration attempts, please try again later' },
+  message: { error: 'Too many registrations from your address. Please wait an hour and try again.' },
 });
 
 // POST /api/user/login
@@ -39,8 +47,8 @@ router.post(
   '/login',
   loginLimiter,
   [
-    body('UserName').trim().notEmpty().isLength({ max: 100 }),
-    body('password').notEmpty().isLength({ max: 128 }),
+    bodyText('UserName', { label: 'Username', max: 100 }),
+    passwordField('password'),
   ],
   validate,
   async (req, res) => {
@@ -88,7 +96,7 @@ router.post('/refresh', (req, res) => {
   const token = fromBody || req.cookies?.[REFRESH_COOKIE];
   const result = token ? authService.rotateRefreshToken(token) : null;
   if (!result) {
-    return res.status(401).json({ error: 'Invalid or expired refresh token' });
+    return res.status(401).json({ error: 'Your sign-in has expired or was ended. Please sign in again.' });
   }
   const cookieMode = !fromBody || req.body?.refreshMode === 'cookie';
   sendTokens(req, res, 200, result.accessToken, result.refreshToken, { cookieMode });
@@ -101,9 +109,13 @@ router.post(
   [
     usernameField('UserName'),
     newPasswordField('password'),
-    body('confirmPassword').notEmpty(),
+    passwordField('confirmPassword', 'The repeated password'),
     emailField('email'),
-    body('inviteCode').if(() => config.inviteRequired()).trim().notEmpty(),
+    body('inviteCode')
+      .if(() => config.inviteRequired())
+      .isString().withMessage('The invite code must be text.').bail()
+      .trim()
+      .notEmpty().withMessage('An invite code is required to register on this server.'),
   ],
   validate,
   async (req, res) => {
@@ -111,7 +123,7 @@ router.post(
     const inviteRequired = config.inviteRequired();
 
     if (password !== confirmPassword) {
-      return res.status(400).json({ error: 'Passwords do not match' });
+      return res.status(400).json({ error: 'Passwords do not match: type the same password twice.' });
     }
 
     // The cheap checks first, none costs a password hash: the signup guard (hidden field,
@@ -123,13 +135,13 @@ router.post(
       return res.status(signupGuard.DAILY_CAP_ERROR.status).json({ error: signupGuard.DAILY_CAP_ERROR.error });
     }
     if (inviteRequired && !inviteService.validateInvite(inviteCode)) {
-      return res.status(400).json({ error: 'Invalid or expired invite code' });
+      return res.status(400).json({ error: "This invite code is not valid: it may be mistyped, used up or expired. Ask for a new one." });
     }
     if (userService.nameTaken(UserName)) {
-      return res.status(409).json({ error: 'Username already taken' });
+      return res.status(409).json({ error: "This username is already taken. Please choose another." });
     }
     if (email && userService.emailTaken(email)) {
-      return res.status(409).json({ error: 'Email already taken' });
+      return res.status(409).json({ error: "This email address is already used by another account." });
     }
 
     const passwordHash = await authService.hashPassword(password);
@@ -147,7 +159,7 @@ router.post(
       }
     );
     if (created.refused === 'invite') {
-      return res.status(400).json({ error: 'Invalid or expired invite code' });
+      return res.status(400).json({ error: "This invite code is not valid: it may be mistyped, used up or expired. Ask for a new one." });
     }
     if (created.refused === 'cap') {
       return res.status(signupGuard.DAILY_CAP_ERROR.status).json({ error: signupGuard.DAILY_CAP_ERROR.error });
@@ -162,7 +174,7 @@ router.post(
 // (services/signupGuard.js). 404 while SIGNUP_CHALLENGE is off.
 router.get('/signupchallenge', async (_req, res) => {
   const challenge = await signupGuard.newChallenge();
-  if (!challenge) return res.status(404).json({ error: 'Registration needs no check here' });
+  if (!challenge) return res.status(404).json({ error: 'This server does not use a registration check (SIGNUP_CHALLENGE is off), so there is no puzzle to fetch.' });
   res.set('Cache-Control', 'no-store');
   res.json(challenge);
 });
@@ -170,11 +182,11 @@ router.get('/signupchallenge', async (_req, res) => {
 // GET /api/user/CheckRegistrationKey
 router.get(
   '/CheckRegistrationKey',
-  [query('key').trim().notEmpty()],
+  [queryText('key', { label: 'The invite code (key)', max: 100 })],
   validate,
   (req, res) => {
     const valid = inviteService.validateInvite(req.query.key);
-    if (!valid) return res.status(400).json({ error: 'Invalid or expired invite code' });
+    if (!valid) return res.status(400).json({ error: "This invite code is not valid: it may be mistyped, used up or expired. Ask for a new one." });
     // JSON, not plain "OK": the player page reads an unparsable body as an invalid invite.
     res.json({ result: 'ok' });
   }

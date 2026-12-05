@@ -100,6 +100,14 @@ The `/api/user/*` and `/api/gamelist/*` shapes must stay compatible with the Rea
 - `GET /api/user/userinfo` returns `{ id, admin, userName, email, nickname, createdAt }` — note lowercase `admin`, camelCase `userName` (clients read the first three)
 - Paginated endpoints return `{ data, page, total, count }`
 
+**Errors.** Every non-2xx answer is `{ error: "<what happened and what to do>" }`, never HTML or a bare status:
+- **Input checks** use the builders in `middleware/validate.js` (`bodyText`, `bodyId`, `queryId`, `boolField`, `emailField`, …). They check the type first: a JSON number, array or object, or a repeated query parameter (`?id=a&id=b`, which arrives as an array), would otherwise reach SQLite and fail as a 500. `validate` answers 400 with `error` (every problem, one sentence each) plus express-validator's `errors` list, which the player register form shows.
+- **Bodies:** a body that isn't JSON is a 415, malformed JSON a 400 (`ensureBody`, `errorHandler`). A request without a body gets `req.body = {}`.
+- **Unknown paths:** an unknown `/api` or `/webrtc` path is a JSON 404 (`middleware/notFound.js`).
+- **Server faults:** a 500 says so, with a `reference` that is logged with the stack.
+- **Tests:** `test/errorResponses.test.js` fuzzes every route (`FUZZ_STATS=1` prints the statuses per route) and fails on any 500 or on a missing or vague message.
+- **Strings clients match:** `"Session not found"` (the GM backend) and the signaling `"Invalid or expired token"` (the frontend). The honeypot's `"Registration failed"` is vague on purpose.
+
 Full spec is visible at `GET /api-docs` when `NODE_ENV` is not `production`. The spec source is `swagger/spec.js`.
 
 ### Environment variables

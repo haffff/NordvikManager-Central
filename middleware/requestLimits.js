@@ -17,9 +17,26 @@ const LARGE_BODY_PATHS = ['/api/gamelist/addgame', '/api/gamelist/updategame'];
 const LARGE_BODY_LIMIT = '10mb';
 const BODY_LIMIT = '100kb';
 
-const largeBody = express.json({ limit: LARGE_BODY_LIMIT });
+/**
+ * After the parsers: a request whose body none of them took (it isn't JSON or a form) is
+ * refused with a 415 that says so; a request without a body gets an empty one, so routes
+ * can read req.body.x without checking (Express 5 leaves req.body undefined).
+ */
+function ensureBody(req, res, next) {
+  if (req.body === undefined) {
+    const hasBody = Number(req.headers['content-length']) > 0 || req.headers['transfer-encoding'] !== undefined;
+    if (hasBody) {
+      return res.status(415).json({ error: 'The request body must be JSON, sent with Content-Type: application/json.' });
+    }
+    req.body = {};
+  }
+  next();
+}
 
-const isLargeBodyPath = (req) => LARGE_BODY_PATHS.includes(req.path.toLowerCase().replace(/\/+$/, ''));
+const largeBody = [express.json({ limit: LARGE_BODY_LIMIT }), ensureBody];
+
+// baseUrl + path: the full path, also inside a middleware mounted at /api.
+const isLargeBodyPath = (req) => LARGE_BODY_PATHS.includes((req.baseUrl + req.path).toLowerCase().replace(/\/+$/, ''));
 const unlessLargeBodyPath = (parser) => (req, res, next) => (isLargeBodyPath(req) ? next() : parser(req, res, next));
 
 /**
@@ -30,6 +47,7 @@ function applyRequestLimits(app, { apiRateLimit }) {
   app.use(['/api', '/webrtc'], createApiLimiter({ limit: apiRateLimit }));
   app.use(unlessLargeBodyPath(express.json({ limit: BODY_LIMIT })));
   app.use(unlessLargeBodyPath(express.urlencoded({ extended: false, limit: BODY_LIMIT })));
+  app.use(['/api', '/webrtc'], unlessLargeBodyPath(ensureBody));
 }
 
 /**
@@ -55,8 +73,8 @@ function createApiLimiter({ limit, windowMs = 60 * 1000 }) {
       return true;
     },
     validate: { ip: false },
-    message: { error: 'Too many requests, please slow down' },
+    message: { error: 'Too many requests from your address. Please wait a minute and try again.' },
   });
 }
 
-module.exports = { applyRequestLimits, createApiLimiter, largeBody, LARGE_BODY_PATHS, BODY_LIMIT };
+module.exports = { applyRequestLimits, createApiLimiter, ensureBody, largeBody, LARGE_BODY_PATHS, BODY_LIMIT };

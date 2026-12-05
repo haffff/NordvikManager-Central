@@ -1,7 +1,6 @@
 'use strict';
 
 const express = require('express');
-const { body, query } = require('express-validator');
 
 const authService = require('../../services/authService');
 const inviteService = require('../../services/inviteService');
@@ -14,6 +13,12 @@ const {
   emailField,
   usernameField,
   newPasswordField,
+  bodyText,
+  bodyId,
+  queryText,
+  queryId,
+  queryInt,
+  boolField,
   NICKNAME_MAX,
 } = require('../../middleware/validate');
 
@@ -28,7 +33,7 @@ const adminOnly = [auth, requireAdmin];
 router.get(
   '/users',
   adminOnly,
-  [query('q').optional().isString().trim().isLength({ max: 100 })],
+  [queryText('q', { label: 'The search text (q)', optional: true, max: 100 })],
   validate,
   (req, res) => {
     res.json(userService.list(parsePage(req), req.query.q || ''));
@@ -43,13 +48,13 @@ router.post(
     usernameField('userName'),
     emailField('email'),
     newPasswordField('password'),
-    body('isAdmin').optional().isBoolean().toBoolean(),
+    boolField('isAdmin', { label: 'isAdmin', optional: true }),
   ],
   validate,
   async (req, res) => {
     const { userName, email, password, isAdmin } = req.body;
-    if (userService.nameTaken(userName)) return res.status(409).json({ error: 'Username already taken' });
-    if (email && userService.emailTaken(email)) return res.status(409).json({ error: 'Email already in use' });
+    if (userService.nameTaken(userName)) return res.status(409).json({ error: "This username is already taken. Please choose another." });
+    if (email && userService.emailTaken(email)) return res.status(409).json({ error: "This email address is already used by another account." });
 
     const passwordHash = await authService.hashPassword(password);
     const { id } = userService.create({ username: userName, email, passwordHash, isAdmin: !!isAdmin });
@@ -63,10 +68,10 @@ router.post(
   '/updateuser',
   adminOnly,
   [
-    body('userID').isString().trim().notEmpty(),
-    usernameField('userName').optional(),
+    bodyId('userID', 'The user id (userID)'),
+    usernameField('userName', { optional: true }),
     emailField('email'),
-    body('nickname').optional({ values: 'null' }).isString().trim().isLength({ max: NICKNAME_MAX }),
+    bodyText('nickname', { label: 'Nickname', optional: true, max: NICKNAME_MAX }),
   ],
   validate,
   (req, res) => {
@@ -84,11 +89,11 @@ router.post(
 router.delete(
   '/deleteuser',
   adminOnly,
-  [query('userID').trim().notEmpty()],
+  [queryId('userID', 'The user id (userID)')],
   validate,
   (req, res) => {
     if (req.query.userID === req.user.id) {
-      return res.status(400).json({ error: 'Cannot delete your own account here' });
+      return res.status(400).json({ error: "You can't delete your own account from the admin panel. Use your account page (/profile) instead." });
     }
     userService.deleteUser(req.query.userID);
     res.sendStatus(200);
@@ -100,7 +105,7 @@ router.delete(
 router.post(
   '/resetpassword',
   adminOnly,
-  [body('userID').trim().notEmpty(), newPasswordField('newPassword')],
+  [bodyId('userID', 'The user id (userID)'), newPasswordField('newPassword')],
   validate,
   async (req, res) => {
     const { userID, newPassword } = req.body;
@@ -116,12 +121,12 @@ router.post(
 router.post(
   '/toggleadmin',
   adminOnly,
-  [body('userID').trim().notEmpty(), body('isAdmin').isBoolean().toBoolean()],
+  [bodyId('userID', 'The user id (userID)'), boolField('isAdmin')],
   validate,
   (req, res) => {
     const { userID, isAdmin } = req.body;
     if (userID === req.user.id) {
-      return res.status(400).json({ error: 'Cannot change your own admin status' });
+      return res.status(400).json({ error: "You can't change your own admin role. Ask another administrator." });
     }
     userService.setAdmin(userID, isAdmin);
     res.sendStatus(200);
@@ -135,9 +140,9 @@ router.get(
   '/GenerateInvite',
   adminOnly,
   [
-    query('hours').optional().isInt({ min: 1, max: 720 }).toInt(),
+    queryInt('hours', { label: 'hours', min: 1, max: 720 }),
     // How many accounts the key can register; 0 = unlimited (one key for a whole group).
-    query('uses').optional().isInt({ min: 0, max: 10000 }).toInt(),
+    queryInt('uses', { label: 'uses', min: 0, max: 10000 }),
   ],
   validate,
   (req, res) => {
@@ -157,11 +162,11 @@ router.get('/invites', adminOnly, (req, res) => {
 router.delete(
   '/deleteinvite',
   adminOnly,
-  [query('key').trim().notEmpty()],
+  [queryId('key', 'The invite key (key)')],
   validate,
   (req, res) => {
     const deleted = inviteService.deleteInvite(req.query.key);
-    if (!deleted) return res.status(404).json({ error: 'Invite not found' });
+    if (!deleted) return res.status(404).json({ error: 'That invite does not exist (it may already be deleted).' });
     res.sendStatus(200);
   }
 );

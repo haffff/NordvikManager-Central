@@ -14,6 +14,7 @@ const mountRoutes = require('./routes/index');
 const mountDocs = require('./routes/docs');
 const { attachSignalingServer } = require('./signaling/signalingServer');
 const errorHandler = require('./middleware/errorHandler');
+const { mountApiNotFound } = require('./middleware/notFound');
 const { applyRequestLimits } = require('./middleware/requestLimits');
 const { startCleanup } = require('./services/cleanupService');
 const logger = require('./logger');
@@ -72,8 +73,9 @@ if (mountDocs(app, config.docsDir)) {
   logger.warn(`Docs site not found at ${config.docsDir} (set DOCS_DIR); /quickstart, /user-guide etc. won't be served`);
 }
 
-// API routes
+// API routes, then a JSON 404 for any other /api or /webrtc path
 mountRoutes(app);
+mountApiNotFound(app);
 
 // Global error handler (must be last)
 app.use(errorHandler);

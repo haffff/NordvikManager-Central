@@ -27,7 +27,7 @@ function takenColumn(err) {
   return /users\.email/.test(err.message) ? 'email' : /users\.username/.test(err.message) ? 'username' : null;
 }
 
-const TAKEN_MESSAGE = { username: 'Username already taken', email: 'Email already in use' };
+const TAKEN_MESSAGE = { username: "This username is already taken. Please choose another.", email: "This email address is already used by another account." };
 
 // Runs a write; a unique column it runs into becomes a 409 naming it.
 function uniqueWrite(fn) {

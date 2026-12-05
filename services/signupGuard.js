@@ -80,7 +80,7 @@ async function checkSignup(body) {
   const created = parseInt(extractParams(payload).created, 10);
   const now = Date.now();
   if (!Number.isFinite(created) || now - created < minAgeMs) {
-    return { status: 400, error: 'Please take a moment and try again.' };
+    return { status: 400, error: 'That was very quick. Please wait a few seconds, then send the form again.' };
   }
 
   // From here to used.set nothing waits, so two requests with one answer can't both pass.
