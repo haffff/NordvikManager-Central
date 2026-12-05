@@ -50,21 +50,21 @@ test('an email already in use answers 409 with a reason, not 500', async () => {
   assert.equal((await register('mail_1', 'same@example.com')).status, 201);
   const res = await register('mail_2', 'SAME@example.com');
   assert.equal(res.status, 409);
-  assert.deepEqual(await res.json(), { error: 'Email already taken' });
+  assert.deepEqual(await res.json(), { error: "This email address is already used by another account." });
 });
 
 test('Gmail spellings of the same address count as one email', async () => {
   assert.equal((await register('gmail_1', 'me.too@gmail.com')).status, 201);
   const res = await register('gmail_2', 'metoo+second@gmail.com');
   assert.equal(res.status, 409);
-  assert.deepEqual(await res.json(), { error: 'Email already taken' });
+  assert.deepEqual(await res.json(), { error: "This email address is already used by another account." });
 });
 
 test('a taken username answers 409', async () => {
   assert.equal((await register('same_name')).status, 201);
   const res = await register('SAME_NAME');
   assert.equal(res.status, 409);
-  assert.deepEqual(await res.json(), { error: 'Username already taken' });
+  assert.deepEqual(await res.json(), { error: "This username is already taken. Please choose another." });
 });
 
 test('a refused email does not use up the invite or create the account', async () => {

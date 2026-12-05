@@ -18,18 +18,37 @@ function fmtDate(iso) {
   return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-async function api(method, path, body) {
-  const opts = {
-    method,
-    credentials: 'include',
-    headers: {},
-  };
+function request(method, path, body) {
+  const opts = { method, credentials: 'include', headers: {} };
   if (body) {
     opts.headers['Content-Type'] = 'application/json';
     opts.body = JSON.stringify(body);
   }
-  const res = await fetch(path, opts);
-  return res;
+  return fetch(path, opts);
+}
+
+// The access token lasts 15 minutes; the refresh token is an httpOnly cookie (login asks
+// for refreshMode "cookie"). On a 401 the panel refreshes once and tries again, so it
+// keeps working for as long as the refresh token does.
+let refreshing = null;
+function refreshSession() {
+  refreshing ??= request('POST', '/api/user/refresh', { refreshMode: 'cookie' })
+    .then((res) => res.ok)
+    .catch(() => false)
+    .finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+async function api(method, path, body) {
+  const res = await request(method, path, body);
+  if (res.status !== 401 || path.startsWith('/api/user/login') || path.startsWith('/api/user/refresh')) return res;
+  if (!(await refreshSession())) return res;
+  return request(method, path, body);
+}
+
+async function errorText(res, fallback) {
+  const j = await res.json().catch(() => ({}));
+  return j.error || (j.errors && j.errors[0] && `${j.errors[0].path}: ${j.errors[0].msg}`) || fallback;
 }
 
 // ── Auth / init ───────────────────────────────────────────────────────────────
@@ -72,7 +91,7 @@ async function doLogin() {
   if (!user || !pass) { $('login-error').textContent = 'Enter username and password.'; return; }
 
   $('login-btn').disabled = true;
-  const res = await api('POST', '/api/user/login', { UserName: user, password: pass });
+  const res = await api('POST', '/api/user/login', { UserName: user, password: pass, refreshMode: 'cookie' });
   $('login-btn').disabled = false;
 
   if (!res.ok) {
@@ -85,7 +104,7 @@ async function doLogin() {
   const info = await (await api('GET', '/api/user/userinfo')).json();
   if (!info.admin) {
     $('login-error').textContent = 'Access denied — admin account required.';
-    await api('GET', '/api/user/logout');
+    await api('POST', '/api/user/logout');
     return;
   }
   currentUser = info;
@@ -95,7 +114,7 @@ async function doLogin() {
 // ── Logout ────────────────────────────────────────────────────────────────────
 
 $('logout-btn').addEventListener('click', async () => {
-  await api('GET', '/api/user/logout');
+  await api('POST', '/api/user/logout');
   currentUser = null;
   $('app').style.display = 'none';
   $('login-screen').style.display = 'flex';
@@ -119,15 +138,30 @@ document.querySelectorAll('.tab-btn').forEach((btn) => {
 // ── Users ─────────────────────────────────────────────────────────────────────
 
 let userPage = 1;
+let userQuery = '';
+const PAGE_SIZE = 10;
+const isSelf = (id) => !!currentUser && currentUser.id === id;
 
 async function loadUsers(page) {
   userPage = page;
   $('users-tbody').innerHTML = '<tr><td colspan="5" class="loading">Loading…</td></tr>';
-  const res = await api('GET', `/api/user/users?page=${page}`);
+  const q = userQuery ? `&q=${encodeURIComponent(userQuery)}` : '';
+  const res = await api('GET', `/api/user/users?page=${page}${q}`);
   if (!res.ok) { $('users-tbody').innerHTML = '<tr><td colspan="5" class="loading">Failed to load.</td></tr>'; return; }
   const { data, total } = await res.json();
+  // The last row of a later page was deleted: show the page before it.
+  if (!data.length && page > 1) { loadUsers(page - 1); return; }
   renderUsers(data, total, page);
 }
+
+let searchTimer;
+$('users-search').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    userQuery = $('users-search').value.trim();
+    loadUsers(1);
+  }, 250);
+});
 
 function renderUsers(users, total, page) {
   const tbody = $('users-tbody');
@@ -138,8 +172,8 @@ function renderUsers(users, total, page) {
   }
 
   tbody.innerHTML = users.map((u) => `
-    <tr data-id="${u.id}" data-name="${escHtml(u.userName)}">
-      <td><strong>${escHtml(u.userName)}</strong></td>
+    <tr data-id="${escHtml(u.id)}" data-name="${escHtml(u.userName)}">
+      <td><strong>${escHtml(u.userName)}</strong>${isSelf(u.id) ? ' <span class="badge badge-dim">you</span>' : ''}${u.nickname ? `<br><span style="color:var(--text-dim); font-size:.8rem">${escHtml(u.nickname)}</span>` : ''}</td>
       <td>${u.email ? escHtml(u.email) : '<span style="color:var(--text-dim)">—</span>'}</td>
       <td>
         ${u.admin
@@ -149,17 +183,21 @@ function renderUsers(users, total, page) {
       <td style="color:var(--text-dim); font-size:.8rem">${fmtDate(u.createdAt)}</td>
       <td>
         <div style="display:flex;gap:.4rem;flex-wrap:wrap;">
+          <button class="btn btn-ghost btn-sm edit-user-btn" data-id="${escHtml(u.id)}">
+            Edit
+          </button>
           <button class="btn btn-ghost btn-sm toggle-admin-btn"
-            data-id="${u.id}" data-admin="${u.admin}" data-self="${u.id === (currentUser && currentUser.id) ? '1' : '0'}">
+            data-id="${escHtml(u.id)}" data-admin="${u.admin}"
+            ${isSelf(u.id) ? 'disabled title="You cannot change your own role"' : ''}>
             ${u.admin ? 'Revoke Admin' : 'Make Admin'}
           </button>
           <button class="btn btn-ghost btn-sm reset-pw-btn"
-            data-id="${u.id}" data-name="${escHtml(u.userName)}">
+            data-id="${escHtml(u.id)}" data-name="${escHtml(u.userName)}">
             Reset PW
           </button>
           <button class="btn btn-red btn-sm delete-user-btn"
-            data-id="${u.id}" data-name="${escHtml(u.userName)}"
-            ${u.id === (currentUser && currentUser.id) ? 'disabled title="Cannot delete yourself"' : ''}>
+            data-id="${escHtml(u.id)}" data-name="${escHtml(u.userName)}"
+            ${isSelf(u.id) ? 'disabled title="Cannot delete yourself here"' : ''}>
             Delete
           </button>
         </div>
@@ -168,8 +206,12 @@ function renderUsers(users, total, page) {
   `).join('');
 
   // wire up buttons
+  const byId = new Map(users.map((u) => [u.id, u]));
+  tbody.querySelectorAll('.edit-user-btn').forEach((btn) => {
+    btn.addEventListener('click', () => openEditModal(byId.get(btn.dataset.id)));
+  });
   tbody.querySelectorAll('.toggle-admin-btn').forEach((btn) => {
-    btn.addEventListener('click', () => toggleAdmin(btn.dataset.id, btn.dataset.admin === 'true'));
+    if (!btn.disabled) btn.addEventListener('click', () => toggleAdmin(btn.dataset.id, btn.dataset.admin === 'true'));
   });
   tbody.querySelectorAll('.reset-pw-btn').forEach((btn) => {
     btn.addEventListener('click', () => openResetModal(btn.dataset.id, btn.dataset.name));
@@ -182,8 +224,7 @@ function renderUsers(users, total, page) {
 }
 
 function renderUsersPagination(total, page) {
-  const pageSize = 10;
-  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   $('users-pagination').innerHTML =
     `<button class="btn btn-ghost btn-sm" ${page <= 1 ? 'disabled' : ''} id="uprev">← Prev</button>` +
     `<span>Page ${page} / ${pages} &nbsp;(${total} total)</span>` +
@@ -194,15 +235,15 @@ function renderUsersPagination(total, page) {
 
 async function toggleAdmin(id, currentlyAdmin) {
   const res = await api('POST', '/api/user/toggleadmin', { userID: id, isAdmin: !currentlyAdmin });
-  if (!res.ok) { const j = await res.json().catch(()=>({})); toast(j.error || 'Failed', 'err'); return; }
+  if (!res.ok) { toast(await errorText(res, 'Failed'), 'err'); return; }
   toast(currentlyAdmin ? 'Admin revoked.' : 'Admin granted.', 'ok');
   loadUsers(userPage);
 }
 
 async function deleteUser(id, name) {
-  if (!confirm(`Delete user "${name}"? This cannot be undone.`)) return;
+  if (!confirm(`Delete user "${name}"? Their games go with them. This cannot be undone.`)) return;
   const res = await api('DELETE', `/api/user/deleteuser?userID=${encodeURIComponent(id)}`);
-  if (!res.ok) { const j = await res.json().catch(()=>({})); toast(j.error || 'Failed', 'err'); return; }
+  if (!res.ok) { toast(await errorText(res, 'Failed'), 'err'); return; }
   toast('User deleted.', 'ok');
   loadUsers(userPage);
 }
@@ -223,8 +264,7 @@ $('cu-btn').addEventListener('click', async () => {
   $('cu-btn').disabled = false;
 
   if (!res.ok) {
-    const j = await res.json().catch(()=>({}));
-    $('cu-error').textContent = j.error || 'Failed to create user.';
+    $('cu-error').textContent = await errorText(res, 'Failed to create user.');
     return;
   }
   toast('User created.', 'ok');
@@ -233,6 +273,46 @@ $('cu-btn').addEventListener('click', async () => {
   $('cu-password').value = '';
   $('cu-admin').value = 'false';
   loadUsers(1);
+});
+
+// ── Edit user modal ───────────────────────────────────────────────────────────
+
+let editTarget = null;
+
+function openEditModal(user) {
+  if (!user) return;
+  editTarget = user;
+  $('edit-username').value = user.userName || '';
+  $('edit-email').value = user.email || '';
+  $('edit-nickname').value = user.nickname || '';
+  $('edit-error').textContent = '';
+  $('edit-modal').classList.add('open');
+  setTimeout(() => $('edit-username').focus(), 50);
+}
+
+const closeEditModal = () => $('edit-modal').classList.remove('open');
+$('edit-cancel').addEventListener('click', closeEditModal);
+$('edit-modal').addEventListener('click', (e) => { if (e.target === $('edit-modal')) closeEditModal(); });
+
+$('edit-confirm').addEventListener('click', async () => {
+  $('edit-error').textContent = '';
+  // Only what changed is sent; an emptied email or nickname is cleared.
+  const changes = { userID: editTarget.id };
+  const userName = $('edit-username').value.trim();
+  const email = $('edit-email').value.trim();
+  const nickname = $('edit-nickname').value.trim();
+  if (userName !== editTarget.userName) changes.userName = userName;
+  if (email !== (editTarget.email || '')) changes.email = email;
+  if (nickname !== (editTarget.nickname || '')) changes.nickname = nickname;
+  if (Object.keys(changes).length === 1) { closeEditModal(); return; }
+
+  $('edit-confirm').disabled = true;
+  const res = await api('POST', '/api/user/updateuser', changes);
+  $('edit-confirm').disabled = false;
+  if (!res.ok) { $('edit-error').textContent = await errorText(res, 'Failed to save.'); return; }
+  toast('User updated.', 'ok');
+  closeEditModal();
+  loadUsers(userPage);
 });
 
 // ── Reset password modal ──────────────────────────────────────────────────────
@@ -260,7 +340,7 @@ $('reset-confirm').addEventListener('click', async () => {
   const res = await api('POST', '/api/user/resetpassword', { userID: resetTargetId, newPassword: pw });
   $('reset-confirm').disabled = false;
 
-  if (!res.ok) { const j = await res.json().catch(()=>({})); $('reset-error').textContent = j.error || 'Failed.'; return; }
+  if (!res.ok) { $('reset-error').textContent = await errorText(res, 'Failed.'); return; }
   toast('Password reset.', 'ok');
   $('reset-modal').classList.remove('open');
 });
@@ -275,6 +355,7 @@ async function loadInvites(page) {
   const res = await api('GET', `/api/user/invites?page=${page}`);
   if (!res.ok) { $('invites-tbody').innerHTML = '<tr><td colspan="6" class="loading">Failed to load.</td></tr>'; return; }
   const { data, total } = await res.json();
+  if (!data.length && page > 1) { loadInvites(page - 1); return; }
   renderInvites(data, total, page);
 }
 
@@ -300,7 +381,7 @@ function renderInvites(invites, total, page) {
         <span class="invite-key" title="Click to copy" style="cursor:pointer"
           data-key="${escHtml(inv.key)}">${escHtml(inv.key.slice(0, 8))}…</span>
       </td>
-      <td style="color:var(--text-dim)">${escHtml(inv.created_by || '—')}</td>
+      <td style="color:var(--text-dim)">${inv.createdByName ? escHtml(inv.createdByName) : '<em>deleted user</em>'}</td>
       <td style="color:var(--text-dim); font-size:.8rem">${fmtDate(inv.expires_at)}</td>
       <td style="color:var(--text-dim)">${inv.use_count ?? (inv.used ? 1 : 0)} / ${inv.max_uses == null ? '∞' : inv.max_uses}</td>
       <td>${statusBadge}</td>
@@ -324,8 +405,7 @@ function renderInvites(invites, total, page) {
 }
 
 function renderInvitesPagination(total, page) {
-  const pageSize = 10;
-  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   $('invites-pagination').innerHTML =
     `<button class="btn btn-ghost btn-sm" ${page <= 1 ? 'disabled' : ''} id="iprev">← Prev</button>` +
     `<span>Page ${page} / ${pages} &nbsp;(${total} total)</span>` +
@@ -353,7 +433,7 @@ $('gen-invite-btn').addEventListener('click', async () => {
 async function deleteInvite(key) {
   if (!confirm('Delete this invitation?')) return;
   const res = await api('DELETE', `/api/user/deleteinvite?key=${encodeURIComponent(key)}`);
-  if (!res.ok) { const j = await res.json().catch(()=>({})); toast(j.error || 'Failed', 'err'); return; }
+  if (!res.ok) { toast(await errorText(res, 'Failed'), 'err'); return; }
   toast('Invite deleted.', 'ok');
   loadInvites(invitePage);
 }
@@ -373,7 +453,8 @@ function escHtml(str) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 // ── Start ─────────────────────────────────────────────────────────────────────

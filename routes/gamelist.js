@@ -1,7 +1,7 @@
 'use strict';
 
 const express = require('express');
-const { body, query, validationResult } = require('express-validator');
+const { validate, bodyText, bodyId, queryId, boolField } = require('../middleware/validate');
 const auth = require('../middleware/auth');
 const { largeBody } = require('../middleware/requestLimits');
 const authService = require('../services/authService');
@@ -9,6 +9,7 @@ const config = require('../config/config');
 const sessionService = require('../services/gameSessionService');
 const signalingService = require('../services/signalingService');
 const rateLimit = require('express-rate-limit');
+const logger = require('../logger');
 
 const router = express.Router();
 
@@ -25,7 +26,7 @@ const joinTryCounted = {
   legacyHeaders: false,
   skipSuccessfulRequests: true,
   requestWasSuccessful: (_req, res) => res.statusCode < 400 || res.statusCode === 409 || res.statusCode === 503,
-  message: { error: 'Too many failed attempts to join, please try again later' },
+  message: { error: 'Too many wrong passwords or failed attempts to join. Please wait 15 minutes and try again.' },
 };
 const joinLimiterPerIp = rateLimit({ ...joinTryCounted, limit: JOIN_FAILURES_PER_IP });
 const joinLimiterPerUser = rateLimit({
@@ -34,13 +35,16 @@ const joinLimiterPerUser = rateLimit({
   keyGenerator: (req) => `user:${req.user.id}`,
 });
 
-function validate(req, res, next) {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    return res.status(400).json({ errors: errors.array() });
-  }
-  next();
-}
+// What a game's listing may hold (addgame, updategame). The cover image is a data URL; its
+// size is bounded by the 10 MB body limit (middleware/requestLimits.js).
+const gameFields = () => [
+  bodyText('name', { label: "The game's name", max: 200 }),
+  bodyText('summary', { label: 'The summary', optional: true, max: 500 }),
+  bodyText('description', { label: 'The description', optional: true, max: 5000 }),
+  bodyText('image', { label: 'The cover image', optional: true, trim: false }),
+  bodyText('password', { label: "The game's password", optional: true, trim: false, max: 128 }),
+  boolField('isPublic', { optional: true }),
+];
 
 // GET /api/gamelist/getgames
 router.get('/getgames', auth, (req, res) => {
@@ -102,19 +106,15 @@ router.post(
   // The cover image: read only for a logged-in user (middleware/requestLimits.js).
   largeBody,
   [
-    body('name').trim().notEmpty().isLength({ max: 200 }),
-    body('summary').optional({ checkFalsy: true }).isLength({ max: 500 }),
-    body('description').optional({ checkFalsy: true }).isLength({ max: 5000 }),
-    body('passwordRequired').optional().isBoolean().toBoolean(),
-    body('password').optional({ checkFalsy: true }).isLength({ max: 128 }),
-    body('isPublic').optional().isBoolean().toBoolean(),
+    ...gameFields(),
+    boolField('passwordRequired', { optional: true }),
   ],
   validate,
   async (req, res) => {
     const { name, summary, description, image, passwordRequired, password, isPublic } = req.body;
 
     if (isPublic && !config.allowPublicGames) {
-      return res.status(403).json({ error: 'Public games are not allowed on this server' });
+      return res.status(403).json({ error: 'This server does not allow public games. Make the game private instead.' });
     }
 
     const session = await sessionService.createSession(req.user.id, {
@@ -148,19 +148,15 @@ router.post(
   auth,
   largeBody,
   [
-    body('sessionId').trim().notEmpty(),
-    body('name').trim().notEmpty().isLength({ max: 200 }),
-    body('summary').optional({ checkFalsy: true }).isLength({ max: 500 }),
-    body('description').optional({ checkFalsy: true }).isLength({ max: 5000 }),
-    body('isPublic').optional().isBoolean().toBoolean(),
-    body('password').optional({ checkFalsy: true }).isString().isLength({ max: 128 }),
+    bodyId('sessionId', 'The game session id (sessionId)'),
+    ...gameFields(),
   ],
   validate,
   async (req, res) => {
     const { sessionId, name, summary, description, image, isPublic, password } = req.body;
 
     if (isPublic && !config.allowPublicGames) {
-      return res.status(403).json({ error: 'Public games are not allowed on this server' });
+      return res.status(403).json({ error: 'This server does not allow public games. Make the game private instead.' });
     }
 
     const result = await sessionService.updateSession(sessionId, req.user.id, req.user.isAdmin, {
@@ -196,13 +192,13 @@ router.post(
 router.post(
   '/signalingticket',
   auth,
-  [body('sessionId').trim().notEmpty()],
+  [bodyId('sessionId', 'The game session id (sessionId)')],
   validate,
   (req, res) => {
     const session = sessionService.getSessionById(req.body.sessionId);
     if (!session) return res.status(404).json({ error: 'Game session not found' });
     if (session.owner_id !== req.user.id) {
-      return res.status(403).json({ error: 'Only the session owner may connect as GM' });
+      return res.status(403).json({ error: "Only the game's owner can run it as GM." });
     }
     res.set('Cache-Control', 'no-store');
     res.json({ ticket: authService.generateSignalingTicket(req.user.id, session.id) });
@@ -215,7 +211,7 @@ router.post(
   auth,
   joinLimiterPerIp,
   joinLimiterPerUser,
-  [body('gameID').trim().notEmpty()],
+  [bodyId('gameID', 'The game id (gameID)'), bodyText('password', { label: "The game's password", optional: true, trim: false, max: 128 })],
   validate,
   async (req, res) => {
     const { gameID, password } = req.body;
@@ -233,7 +229,7 @@ router.post(
 router.delete(
   '/DeleteGame',
   auth,
-  [query('gameId').trim().notEmpty()],
+  [queryId('gameId', 'The game id (gameId)')],
   validate,
   (req, res) => {
     const result = sessionService.deleteSession(req.query.gameId, req.user.id, req.user.isAdmin);
@@ -245,28 +241,22 @@ router.delete(
 );
 
 // GET /api/gamelist/GetFeaturedAddons
-router.get('/GetFeaturedAddons', auth, (_req, res) => {
-  
+// The featured addons list from ADDON_REPO. (GM backends today read their own registry;
+// this stays for older ones.) Not configured is a 503, the repository failing a 502: both
+// are the server's setup or a third party, not the client's request.
+router.get('/GetFeaturedAddons', auth, async (_req, res) => {
   const addonsUrl = process.env.ADDON_REPO;
   if (!addonsUrl) {
-    return res.status(500).json({ error: 'Addon repository URL not configured' });
+    return res.status(503).json({ error: 'Featured addons are not set up on this server (ADDON_REPO is not configured).' });
   }
-
-  // return list of featured addons from configured repository
-  fetch(addonsUrl)
-    .then((response) => {
-      if (!response.ok) {
-        throw new Error(`Failed to fetch addons: ${response.statusText}`);
-      }
-      return response.json();
-    })
-    .then((data) => {
-      res.json(data);
-    })
-    .catch((error) => {
-      console.error('Error fetching addons:', error);
-      res.status(500).json({ error: 'Failed to fetch addons' });
-    });
+  try {
+    const response = await fetch(addonsUrl, { signal: AbortSignal.timeout(10000) });
+    if (!response.ok) throw new Error(`it answered ${response.status} ${response.statusText}`.trim());
+    res.json(await response.json());
+  } catch (error) {
+    logger.warn(`[gamelist] featured addons from ${addonsUrl} failed: ${error.message}`);
+    res.status(502).json({ error: `The featured addons list couldn't be read from the addon repository (${error.message}).` });
+  }
 });
 
 // GET /api/gamelist/versioninfo

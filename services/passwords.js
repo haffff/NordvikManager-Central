@@ -1,17 +1,22 @@
 'use strict';
 
-const bcrypt = require('bcryptjs');
+const path = require('path');
+const { Worker } = require('worker_threads');
+const logger = require('../logger');
 
 // Every password hash and check (accounts and game passwords) goes through here.
 //
-// bcryptjs is plain JavaScript: its async calls do the same work in small steps, so the
-// event loop (signaling for running games, every other request) keeps going while a hash
-// runs. They still use the CPU, so only MAX_RUNNING run at once. Past that a check is
-// refused straight away (PasswordBusyError, a 503 for the client) instead of queueing: a
-// flood of logins then fails fast rather than slowing everything down.
+// They run in worker threads (services/passwordWorker.js), one at a time per worker, so
+// the main thread — signaling for running games, every other request — never waits for
+// bcrypt. (bcryptjs's own async mode runs on the main thread in 100 ms slices: with four
+// hashes at once, each turn of the event loop took about 400 ms.)
+//
+// There are MAX_RUNNING workers. With all of them busy, a new check is refused straight
+// away (PasswordBusyError, a 503 for the client) instead of queueing: a flood of logins
+// then fails fast rather than piling up CPU work.
 const MAX_RUNNING = Math.max(1, parseInt(process.env.PASSWORD_CHECKS_MAX || '4', 10) || 4);
 
-let running = 0;
+const WORKER_FILE = path.join(__dirname, 'passwordWorker.js');
 
 class PasswordBusyError extends Error {
   constructor() {
@@ -25,29 +30,67 @@ class PasswordBusyError extends Error {
 
 const isBusy = (err) => err instanceof PasswordBusyError;
 
-async function withSlot(work) {
-  if (running >= MAX_RUNNING) throw new PasswordBusyError();
-  running++;
-  try {
-    return await work();
-  } finally {
-    running--;
-  }
-}
+// Each slot: its worker (made on first use, made again if it dies) and the job it runs.
+const slots = Array.from({ length: MAX_RUNNING }, () => ({ worker: null, job: null }));
+let nextJobId = 0;
 
-function hash(plaintext, rounds) {
-  return withSlot(() => bcrypt.hash(plaintext, rounds));
-}
-
-/** False for a wrong password and for a stored hash that isn't one. */
-function compare(plaintext, hashed) {
-  return withSlot(async () => {
-    try {
-      return await bcrypt.compare(plaintext, hashed);
-    } catch {
-      return false;
-    }
+function startWorker(slot) {
+  const worker = new Worker(WORKER_FILE);
+  worker.on('message', ({ id, result, error }) => {
+    const job = slot.job;
+    if (!job || job.id !== id) return;
+    finish(slot);
+    if (error) job.reject(new Error(`Password ${job.op} failed: ${error}`));
+    else job.resolve(result);
   });
+  // A worker that crashes takes its job with it; the slot gets a new worker next time.
+  const lost = (reason) => {
+    if (slot.worker !== worker) return;
+    slot.worker = null;
+    const job = slot.job;
+    if (job) {
+      finish(slot);
+      job.reject(new Error(`Password ${job.op} failed: the worker ${reason}`));
+    }
+  };
+  worker.on('error', (err) => {
+    logger.error(`[passwords] worker failed: ${err.message}`);
+    lost(`failed (${err.message})`);
+  });
+  worker.on('exit', (code) => lost(`exited (code ${code})`));
+  // An idle worker doesn't keep the process alive; one with a job does (see run).
+  worker.unref();
+  slot.worker = worker;
+  return worker;
+}
+
+function finish(slot) {
+  slot.job = null;
+  slot.worker?.unref();
+}
+
+/** Runs one job on a free worker; rejects at once with PasswordBusyError if there's none. */
+function run(op, message) {
+  const slot = slots.find((s) => !s.job);
+  if (!slot) return Promise.reject(new PasswordBusyError());
+  const worker = slot.worker ?? startWorker(slot);
+  return new Promise((resolve, reject) => {
+    const id = ++nextJobId;
+    slot.job = { id, op, resolve, reject };
+    worker.ref();
+    worker.postMessage({ id, op, ...message });
+  });
+}
+
+/** Resolves to the hash; rejects with PasswordBusyError while too many run. */
+function hash(plaintext, rounds) {
+  return run('hash', { plaintext: String(plaintext), rounds });
+}
+
+/** Resolves to true or false (also false for a stored hash that isn't one). */
+function compare(plaintext, hashed) {
+  if (typeof plaintext !== 'string' || typeof hashed !== 'string') return Promise.resolve(false);
+  return run('check', { plaintext, hashed });
 }
 
 module.exports = { hash, compare, isBusy, PasswordBusyError, MAX_RUNNING };

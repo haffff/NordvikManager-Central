@@ -54,7 +54,42 @@ function runMigration() {
     console.log('[migration] added ticket_generation column to users');
   }
 
+  // Invites outlive the account that made them: deleting a user used to delete every invite
+  // they'd handed out (ON DELETE CASCADE). SQLite can't change a foreign key in place, so
+  // the table is rebuilt once, with created_by nullable and set to NULL instead.
+  const inviteFk = db.prepare('PRAGMA foreign_key_list(invites)').all().find((fk) => fk.from === 'created_by');
+  if (inviteFk && inviteFk.on_delete !== 'SET NULL') {
+    rebuildInvites();
+    console.log('[migration] invites.created_by now ON DELETE SET NULL');
+  }
+
   console.log('[migration] 001_initial applied');
+}
+
+// Copies invites into a table with the new created_by rule. foreign_keys has to be off for
+// the swap (it can't change inside a transaction), and is turned back on whatever happens.
+function rebuildInvites() {
+  db.pragma('foreign_keys = OFF');
+  try {
+    db.transaction(() => {
+      db.prepare(`CREATE TABLE invites_new (
+        key         TEXT PRIMARY KEY,
+        created_by  TEXT REFERENCES users(id) ON DELETE SET NULL,
+        expires_at  TEXT NOT NULL,
+        used        INTEGER NOT NULL DEFAULT 0,
+        max_uses    INTEGER DEFAULT 1,
+        use_count   INTEGER NOT NULL DEFAULT 0
+      )`).run();
+      db.prepare(`INSERT INTO invites_new (key, created_by, expires_at, used, max_uses, use_count)
+        SELECT key, created_by, expires_at, used, max_uses, use_count FROM invites`).run();
+      // A creator already gone (foreign keys were off at some point) becomes "deleted user".
+      db.prepare('UPDATE invites_new SET created_by = NULL WHERE created_by NOT IN (SELECT id FROM users)').run();
+      db.prepare('DROP TABLE invites').run();
+      db.prepare('ALTER TABLE invites_new RENAME TO invites').run();
+    })();
+  } finally {
+    db.pragma('foreign_keys = ON');
+  }
 }
 
 module.exports = runMigration;

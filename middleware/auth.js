@@ -14,12 +14,14 @@ function auth(req, res, next) {
   // a stale cookie from another app (e.g. a GM page with an expired player cookie).
   const token = bearerToken || req.cookies['Authorization'];
   if (!token) {
-    return res.status(401).json({ error: 'Authentication required' });
+    return res.status(401).json({ error: 'You need to sign in to do this.' });
   }
 
-  const payload = authService.verifyAccessToken(token);
+  // Checked against the database: a deleted user, a revoked admin flag or a logout counts
+  // at once (authService.authenticateAccessToken).
+  const payload = authService.authenticateAccessToken(token);
   if (!payload) {
-    return res.status(401).json({ error: 'Invalid or expired token' });
+    return res.status(401).json({ error: 'Your sign-in has expired or was ended (signed out, or the password changed). Please sign in again.' });
   }
 
   req.user = payload;

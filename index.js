@@ -14,6 +14,7 @@ const mountRoutes = require('./routes/index');
 const mountDocs = require('./routes/docs');
 const { attachSignalingServer } = require('./signaling/signalingServer');
 const errorHandler = require('./middleware/errorHandler');
+const { mountApiNotFound } = require('./middleware/notFound');
 const { applyRequestLimits } = require('./middleware/requestLimits');
 const { startCleanup } = require('./services/cleanupService');
 const logger = require('./logger');
@@ -58,14 +59,23 @@ app.use('/landing', express.static('static/landing'));
 app.get('/', (_req, res) => {
   res.sendFile('static/landing/index.html', { root: __dirname });
 });
+// The account page (own account, public profiles, password reset links); its CSS and JS
+// live under /profile-assets.
+app.use('/profile-assets', express.static('static/profile'));
+app.get(['/profile', '/profile/', '/profile/reset'], (_req, res) => {
+  res.set('Cache-Control', 'no-cache');
+  res.set('Referrer-Policy', 'no-referrer');
+  res.sendFile('static/profile/index.html', { root: __dirname });
+});
 if (mountDocs(app, config.docsDir)) {
   logger.info(`Docs site served from ${config.docsDir}`);
 } else {
   logger.warn(`Docs site not found at ${config.docsDir} (set DOCS_DIR); /quickstart, /user-guide etc. won't be served`);
 }
 
-// API routes
+// API routes, then a JSON 404 for any other /api or /webrtc path
 mountRoutes(app);
+mountApiNotFound(app);
 
 // Global error handler (must be last)
 app.use(errorHandler);

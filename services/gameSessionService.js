@@ -66,9 +66,9 @@ async function joinSession(userId, sessionId, password) {
     if (!session.password_hash) {
       return { error: "This game's password isn't set up yet. Ask the GM to start the game again.", status: 503 };
     }
-    if (!password) return { error: 'Password required', status: 400 };
+    if (!password) return { error: 'This game is password-protected. Enter its password to join.', status: 400 };
     if (!(await passwords.compare(password, session.password_hash))) {
-      return { error: 'Incorrect password', status: 401 };
+      return { error: "The game's password is incorrect.", status: 401 };
     }
   }
 
@@ -100,7 +100,7 @@ function deleteSession(sessionId, requestingUserId, isAdmin) {
   const session = db.prepare('SELECT * FROM game_sessions WHERE id = ?').get(sessionId);
   if (!session) return { error: 'Session not found', status: 404 };
   if (!isAdmin && session.owner_id !== requestingUserId) {
-    return { error: 'Forbidden', status: 403 };
+    return { error: "Only the game's owner or an administrator can change or delete this game.", status: 403 };
   }
   db.prepare('DELETE FROM game_sessions WHERE id = ?').run(sessionId);
   return { ok: true };
@@ -114,7 +114,7 @@ async function updateSession(sessionId, requestingUserId, isAdmin, { name, summa
   const session = db.prepare('SELECT * FROM game_sessions WHERE id = ?').get(sessionId);
   if (!session) return { error: 'Session not found', status: 404 };
   if (!isAdmin && session.owner_id !== requestingUserId) {
-    return { error: 'Forbidden', status: 403 };
+    return { error: "Only the game's owner or an administrator can change or delete this game.", status: 403 };
   }
   // Hashed before the transaction: better-sqlite3 transactions can't wait for anything.
   const passwordHash = password ? await passwords.hash(password, GAME_PASSWORD_ROUNDS) : null;

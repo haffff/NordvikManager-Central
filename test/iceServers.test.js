@@ -13,6 +13,8 @@ const express = require('express');
 const cookieParser = require('cookie-parser');
 const { createTurnCredentials, buildIceServers } = require('../services/iceServers');
 const authService = require('../services/authService');
+const db = require('../db/database');
+const runMigration = require('../db/migrations/001_initial');
 const mountRoutes = require('../routes/index');
 
 test('createTurnCredentials follows the coturn use-auth-secret scheme', () => {
@@ -63,6 +65,9 @@ let server;
 let baseUrl;
 
 before(async () => {
+  // Access tokens are checked against the database: the caller has to exist.
+  runMigration();
+  db.prepare('INSERT INTO users (id, username, password_hash) VALUES (?, ?, ?)').run('user-42', 'u', 'x');
   const app = express();
   app.use(cookieParser());
   mountRoutes(app);

@@ -100,7 +100,7 @@ test('a puzzle answered too soon after it was handed out is refused', async () =
   const res = await register('guard_fast', { altcha: await solved() });
 
   assert.equal(res.status, 400);
-  assert.match((await res.json()).error, /moment/i);
+  assert.match((await res.json()).error, /wait a few seconds/i);
 });
 
 test('the hidden field filled in is refused, with nothing saying why', async () => {
