@@ -43,7 +43,7 @@ The assistant uses an AI provider that the server's admin sets in **Application 
 3. Paste your **API key** from the provider's site. Ollama and LM Studio, which run on your own computer, don't need one.
 4. **Save**, then **Test**: it asks the AI for a one-word reply and shows the answer, or the provider's reason for refusing.
 
-Two more settings: **Tool steps per question** is how many times the AI may look at or change the game before it answers (6 at first). **Wait** is how long it may take, in seconds (60 at first).
+Two more settings: **Tool calls per question** is how many times the AI may look at or change the game before it answers (10 at first). **Wait** is how long it may take, in seconds (60 at first). Save before you **Test**: it checks the saved settings.
 
 The key stays on the server. It's never shown again or sent to any player. Changing the address removes it, so a key is never sent to a different provider. **Remove key** deletes it, and **Turn off** turns the assistant off for every game on the server.
 
@@ -57,10 +57,10 @@ In the game, open **Settings → AI assistant**:
 
 - **Answer /ai in this game:** off at first.
 - **Who may ask:** only GMs (the default), or every player.
-- **Questions per player a day:** when every player may ask (20 at first; 0 means no limit). GMs have no limit. The count starts over when the server restarts.
+- **Questions per player a day:** when every player may ask (20 at first; 0 means no limit). GMs have no limit. The count starts over when the server restarts, and a question that got no answer (the provider failed) doesn't count.
 - **Speaks and acts as:**
   - **Whoever asks** (the default): it answers in the asker's name, with the asker's rights.
-  - **An AI player** (for example a *Narrator*): it always answers as that player, with that player's rights, whoever asks. Give that player only the rights the assistant should have.
+  - **An AI player** (for example a *Narrator*): it always answers as that player, with that player's rights, whoever asks. Give that player only the rights the assistant should have. Removing that AI player sets this back to whoever asks.
 
 Players see in the same window whether `/ai` works in the game and who may ask.
 
