@@ -14,9 +14,18 @@ Either way, the AI acts as a player, through the same rules as everyone else. It
 
 Both need the [local server](./getting-started-gm/installing-the-server.md). A game [hosted from a browser](./getting-started-gm/browser-version.md) can't use either.
 
+## Turning AI on in a game (GMs)
+
+AI is off in every game until a GM turns it on. In the game, open **Settings → Game → AI**:
+
+- **Enable LLMs:** lets AI models act in this game, through the AI assistant and through connected AI apps. While it's off, neither can do anything, and connected apps stop working until it's back on (their connections aren't removed). Players see only that AI is off.
+- **Enable AI players:** lets GMs add [AI players](#ai-players), and lets an AI act as one. While it's off, no AI acts as an AI player, and the ones already in the game stay but do nothing. It needs **Enable LLMs** on.
+
+Only a GM changes these, by hand: an AI can't switch them.
+
 ## AI players
 
-An AI doesn't have to play as you. A GM can add **AI players** (a narrator, a familiar, a band of goblins) and give each one exactly the rights it needs.
+An AI doesn't have to play as you. A GM can add **AI players** (a narrator, a familiar, a band of goblins) and give each one exactly the rights it needs. Turn on **Enable LLMs** and **Enable AI players** first (see [Turning AI on](#turning-ai-on-in-a-game-gms)).
 
 1. In **Players** (**View → Players**), choose **Add AI player**, give it a name and, optionally, a player who may drive it besides the GMs.
 2. Give it rights like any player: by default it may only see the game. Let it control the tokens it should move and edit the cards it should change. See [Permissions](./permissions.md).
@@ -32,7 +41,7 @@ Type in chat:
 | `/ai` | Asks the AI. Only you and the GMs see the question and the answer. | `/ai what's my AC?` |
 | `/ai!` | Asks the AI, and everyone sees the question and the answer. | `/ai! describe the tavern we just entered` |
 
-The AI looks at the game to answer (the chat, the map, turn order, character sheets) and can act in it: roll, move tokens, change properties, run the game's actions. The answer takes a few seconds to arrive. If the AI can't answer (it's off, you've reached today's limit, the provider failed), you alone are told why.
+The AI looks at the game to answer (the chat, the map, turn order, character sheets) and can act in it, as far as the player it acts as may: roll, move tokens, change properties, run the game's actions, and, for a GM, build the game (see [What the AI can do](#what-the-ai-can-do)). The answer takes a few seconds to arrive. If the AI can't answer (it's off, you've reached today's limit, the provider failed), you alone are told why.
 
 ### Setting it up (the server's owner)
 
@@ -53,7 +62,7 @@ Questions go to the provider on the API key's account, so its owner pays for eve
 
 ### Turning it on in a game (GMs)
 
-In the game, open **Settings → Game → AI**:
+In the game, open **Settings → Game → AI**. Turn on **Enable LLMs** first; the assistant's settings show below it:
 
 - **Answer /ai in this game:** off at first.
 - **Who may ask:** only GMs (the default), or every player.
@@ -84,7 +93,7 @@ The setup for Claude Code looks like this:
 claude mcp add --transport http nordvik http://localhost:8213/mcp --header "Authorization: Bearer nmat_…"
 ```
 
-**Your connections in this game** lists your tokens, with when each was last used. **Disconnect** stops one at once. A token works only for one game and one player. It stops working when you disconnect it, when it expires, when you may no longer drive that player, or when the game is deleted.
+**Your connections in this game** lists your tokens, with when each was last used. **Disconnect** stops one at once. A token works only for one game and one player. It stops working when you disconnect it, when it expires, when you may no longer drive that player, or when the game is deleted. It also pauses while a GM has AI switched off in the game (or AI players, for a connection that acts as one), and works again once it's back on.
 
 ### Connecting from another computer
 
@@ -98,18 +107,33 @@ How to make the server reachable (port forwarding, a VPN such as Tailscale, a tu
 
 ### What the AI can do
 
+Every tool works only as far as the player the AI acts as may: an AI playing a player with Read on the game can look and talk, not build. A GM's AI can set up a whole scene: *"Set up a fight in the cave: two goblin tokens from the Goblin template by the door, everyone in the turn order, and switch everyone to a combat layout."*
+
+**Playing**
+
 | Tool | Does |
 |---|---|
-| `get_game_overview` | The game, who it plays as, the other players, the maps. |
-| `read_chat` | The latest chat messages it may see. |
-| `send_chat` | Says something in chat, including `/w` whispers, `/gm` and the game's own commands. |
+| `get_game_overview` | The game, who it plays as, the other players, the maps and the map shown now. |
+| `read_chat`, `send_chat` | Reads the latest chat; says something, including `/w` whispers, `/gm` and the game's own commands. |
 | `roll` | Rolls dice in chat, for everyone or only for the GM. |
-| `list_elements` | The tokens and shapes on a map, with their properties. |
-| `move_element` | Moves a token. It needs Control on the token. |
-| `get_properties`, `set_property` | Reads and changes the properties of a token, a card, a map or the game. Changing one needs Edit. |
+| `list_elements`, `move_element` | The tokens and shapes on a map with their properties; moving one (needs Control on it). |
+| `get_properties`, `set_property` | Reads and changes the properties of a token, a card, a map or the game (changing needs Edit). |
 | `get_turn_order`, `end_turn` | The turn order, and ending the turn. |
 | `list_actions`, `run_action` | The game's [actions](/addon-guide/actions/overview), and running one. |
-| `create_action` | GMs only: writes a new action, following [the guide for AI assistants](pathname:///ai/ACTIONS.md). It's added switched off, for the GM to check. |
+
+**Building the game** (mostly GMs: each needs the same rights as doing it by hand)
+
+| Area | Tools | Does |
+|---|---|---|
+| Tokens | `create_token`, `update_element`, `delete_element` | Places a token from a card or a token file; changes a token or shape (position, rotation, size, visibility, layer, text); removes one. |
+| Cards | `list_templates`, `create_card`, `update_card`, `delete_card`, `delete_property` | Makes cards from templates, with their values and an owner; renames them; deletes cards or properties. |
+| Maps | `create_map`, `update_map`, `create_battle_map`, `show_map` | Adds maps and sets their name and grid; shows a map to everyone. |
+| Turn order | `add_to_turn_order`, `set_initiative`, `sort_turn_order`, `remove_from_turn_order`, `reset_turn_order` | Builds and sorts the order, with hidden entries for the GM; clears it after the fight. |
+| Layouts | `list_layouts`, `create_layout`, `apply_layout`, `set_default_layout`, `delete_layout` | Makes a layout from a description (or the *combat*, *exploration* and *roleplay* presets), switches everyone to it, makes it new players' default. |
+| Actions | `create_action`, `update_action`, `enable_action`, `delete_action` | Writes and changes [actions](/addon-guide/actions/overview), following [the guide for AI assistants](pathname:///ai/ACTIONS.md). A new action is added switched off, for the GM to check. |
+| Settings | `update_game_settings` | The game's name, description, picture, distances, character sheets and layout rules. Never the password or script rights. |
+
+**Deleting asks first.** The tools that delete or clear something are marked as such, so apps like Claude ask you before running them. The AI assistant asks in chat before deleting unless you clearly asked it to.
 
 The AI assistant uses the same tools.
 
