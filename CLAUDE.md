@@ -37,7 +37,7 @@ This is a Node.js/Express (v5) CommonJS server. It is one of three components in
 index.js
   → db/migrations/001_initial.js   (runs schema.sql idempotently on every startup)
   → routes/index.js                (mounts routers; also mounts swagger-ui-express at /api-docs in non-production)
-      /api/user/*    → routes/user.js
+      /api/user/*    → routes/user/ (session.js, account.js, admin.js; users SQL in services/userService.js)
       /api/gamelist/* → routes/gamelist.js
       /webrtc/*      → routes/webrtc.js
   → signaling/signalingServer.js   (Socket.io, same HTTP server)
@@ -47,7 +47,9 @@ index.js
 
 Access tokens are short-lived JWTs (default 15 min) issued as an `Authorization` **HttpOnly cookie** (`SameSite: None; Secure`). This matches what the React frontend expects — it uses `credentials: "include"` on all fetches and never reads the cookie value directly.
 
-`middleware/auth.js` reads `req.cookies['Authorization']`, calls `authService.verifyAccessToken`, and attaches `req.user = { id, username, email, isAdmin }`.
+`middleware/auth.js` reads a `Bearer` header or `req.cookies['Authorization']`, calls `authService.authenticateAccessToken`, and attaches `req.user = { id, username, email, isAdmin }`. That check reads the user from the database on every request: a deleted user's token stops working and a revoked admin flag counts at once. Access tokens carry the user's `ticket_generation` as `gen`; logout, a password change or reset bumps it (`revokeRefreshTokensForUser`), ending access tokens, refresh tokens and GM tickets together. Signaling's `authenticate` uses the same check.
+
+Logout (`GET` or `POST`) needs no valid access token: with only the `nm_refresh` cookie left, its owner is signed out. Cookies are cleared with the attributes they were set with (`routes/user/tokens.js`).
 
 Refresh tokens are UUID strings stored in the `refresh_tokens` table with a `revoked` flag. `POST /api/user/refresh` rotates them (revokes old, issues new).
 
@@ -71,7 +73,11 @@ After connecting, a client must emit `authenticate { token, sessionId, role }` (
 - Signaling allows `SIGNALING_MAX_CONNECTIONS_PER_IP` open sockets (50), and closes a socket that hasn't authenticated after `SIGNALING_AUTH_TIMEOUT_MS` (20 s). Messages are at most 100 KB. The socket's address is read with the app's compiled trust setting (`signaling/limits.js`, `clientAddress`).
 - Password hashes and checks (accounts and game passwords, `services/passwords.js`) are async, so the event loop keeps running during one. At most `PASSWORD_CHECKS_MAX` (4) run at once; past that, login, register and join answer 503 with `Retry-After` straight away. Register checks the invite and the username before hashing, then consumes the invite and inserts the user in one transaction (`inviteService.tryConsumeInvite`). Never pass an async function to `db.transaction`: better-sqlite3 commits at the first `await`.
 
-**Open registration guard** (`services/signupGuard.js`, `routes/user.js` register):
+**Profile page and accounts.** `/profile` is `static/profile/index.html` (assets under `/profile-assets/`, CSP rules as for the landing page): your own account (nickname, email, password, deleting it; `/api/user/account/*`, the risky ones need `currentPassword`), a public view at `/profile?userId=` (`GET /api/user/profile`, public, never the email; the GM's player dialog in the frontend links to it), and `/profile/reset#token=` for recovery links. `services/userService.js` keeps the rules: unique names/emails (409), never fewer than one admin (409 on demoting or deleting the last), and deleting a user evicts their signaling sockets and those of the sessions they owned. Invites outlive their creator (`created_by` ON DELETE SET NULL; the admin panel shows "deleted user").
+
+**Password recovery** (`POST /api/user/forgotpassword`, `/resetpasswordtoken`): on only when `SMTP_HOST`, `MAIL_FROM` and `PUBLIC_URL` are set (`/api/meta` `passwordRecovery`). Forgot answers the same for any account and mails after answering (`services/mailer.js`, nodemailer). Tokens are random, stored as sha256 in `password_resets`, valid an hour, once; a newer one voids older ones; using one ends every session.
+
+**Open registration guard** (`services/signupGuard.js`, `routes/user/session.js` register):
 - A honeypot field, `HONEYPOT_FIELD`. A registration that fills it in gets a generic 400.
 - An ALTCHA puzzle (`altcha-lib` v1, pinned 2.8.0) from `GET /api/user/signupchallenge`, required while `SIGNUP_CHALLENGE=true` (`/api/meta` `signupChallenge`).
   - Central signs the puzzle with its creation time; the HMAC key is derived from `JWT_SECRET`.
@@ -86,12 +92,12 @@ SQLite via `better-sqlite3` (synchronous API). All queries use prepared statemen
 
 All primary keys are UUID strings generated with `crypto.randomUUID()`. Boolean columns are stored as `INTEGER 0/1`. Dates are ISO8601 strings via SQLite `datetime('now')`.
 
-**Cleanup** (`services/cleanupService.js`, at startup and hourly): deletes revoked/expired refresh tokens, invites expired more than 30 days ago, and game sessions whose GM backend last connected (`game_sessions.last_gm_seen_at`, set on GM `authenticate` and for every live GM each run) more than `SESSION_EXPIRY_DAYS` (default 90, 0 = off) ago. A GM backend whose session is gone gets 404 from `updategame` on its next start and creates a new one. `updategame` also takes an optional `password` (the backend sends the game's), which heals sessions created with `password_required` but no hash; joining such a session answers 503 instead of crashing.
+**Cleanup** (`services/cleanupService.js`, at startup and hourly): deletes revoked/expired refresh tokens, used/expired password reset links, invites expired more than 30 days ago, and game sessions whose GM backend last connected (`game_sessions.last_gm_seen_at`, set on GM `authenticate` and for every live GM each run) more than `SESSION_EXPIRY_DAYS` (default 90, 0 = off) ago. A GM backend whose session is gone gets 404 from `updategame` on its next start and creates a new one. `updategame` also takes an optional `password` (the backend sends the game's), which heals sessions created with `password_required` but no hash; joining such a session answers 503 instead of crashing.
 
 ### API response shapes
 
 The `/api/user/*` and `/api/gamelist/*` shapes must stay compatible with the React frontend. Key constraints:
-- `GET /api/user/userinfo` returns `{ admin, userName, email }` — note lowercase `admin`, camelCase `userName`
+- `GET /api/user/userinfo` returns `{ id, admin, userName, email, nickname, createdAt }` — note lowercase `admin`, camelCase `userName` (clients read the first three)
 - Paginated endpoints return `{ data, page, total, count }`
 
 Full spec is visible at `GET /api-docs` when `NODE_ENV` is not `production`. The spec source is `swagger/spec.js`.

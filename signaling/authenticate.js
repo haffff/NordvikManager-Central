@@ -31,7 +31,7 @@ function reject(socket, reason, logCtx, { final = true } = {}) {
 // The user behind `token`: an access token for anyone, or for a GM also its signaling
 // ticket for this session.
 function resolveUser(token, sessionId, role) {
-  return authService.verifyAccessToken(token)
+  return authService.authenticateAccessToken(token)
     ?? (role === 'gm' ? authService.verifySignalingTicket(token, sessionId) : null);
 }
 

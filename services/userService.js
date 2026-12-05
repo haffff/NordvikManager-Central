@@ -1,0 +1,213 @@
+'use strict';
+
+const { randomUUID } = require('crypto');
+const db = require('../db/database');
+const signaling = require('./signalingService');
+
+// Every read and write of the users table the routes need. Routes check input and
+// permissions; this keeps the rules that hold however a change comes in: names and emails
+// stay unique, and the server always keeps at least one admin.
+
+const PAGE_SIZE = 10;
+
+/** An error a route answers with as it is (status and message). */
+class UserError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+    this.expose = true;
+  }
+}
+
+const LAST_ADMIN = 'The server needs at least one admin: make someone else an admin first';
+
+// Which unique column a failed INSERT or UPDATE on users ran into ('username' or 'email'), or null.
+function takenColumn(err) {
+  if (err?.code !== 'SQLITE_CONSTRAINT_UNIQUE') return null;
+  return /users\.email/.test(err.message) ? 'email' : /users\.username/.test(err.message) ? 'username' : null;
+}
+
+const TAKEN_MESSAGE = { username: 'Username already taken', email: 'Email already in use' };
+
+// Runs a write; a unique column it runs into becomes a 409 naming it.
+function uniqueWrite(fn) {
+  try {
+    return fn();
+  } catch (err) {
+    const taken = takenColumn(err);
+    if (taken) throw new UserError(409, TAKEN_MESSAGE[taken]);
+    throw err;
+  }
+}
+
+function findById(id) {
+  if (typeof id !== 'string' || !id) return null;
+  return db.prepare('SELECT * FROM users WHERE id = ?').get(id) ?? null;
+}
+
+function findByName(username) {
+  return db.prepare('SELECT * FROM users WHERE username = ? COLLATE NOCASE').get(username) ?? null;
+}
+
+function findByEmail(email) {
+  if (!email) return null;
+  return db.prepare('SELECT * FROM users WHERE email = ? COLLATE NOCASE').get(email) ?? null;
+}
+
+/** By username, or by email when it contains an @ (usernames can't). */
+function findByLogin(login) {
+  if (typeof login !== 'string' || !login.trim()) return null;
+  const value = login.trim();
+  return value.includes('@') ? findByEmail(value.toLowerCase()) : findByName(value);
+}
+
+/** Whether a username or email is already someone else's (cheap checks before a hash). */
+function nameTaken(username, exceptId = null) {
+  const user = findByName(username);
+  return !!user && user.id !== exceptId;
+}
+
+function emailTaken(email, exceptId = null) {
+  const user = findByEmail(email);
+  return !!user && user.id !== exceptId;
+}
+
+/**
+ * Adds an account with an already hashed password; `beforeInsert`, if given, runs in the
+ * same transaction and may return a reason to stop (registration uses it for the invite).
+ * Returns the new id, or { refused: reason }.
+ */
+function create({ username, email = null, passwordHash, isAdmin = false }, { beforeInsert } = {}) {
+  const id = randomUUID();
+  const refused = uniqueWrite(() =>
+    db.transaction(() => {
+      const reason = beforeInsert?.();
+      if (reason) return reason;
+      db.prepare('INSERT INTO users (id, username, email, password_hash, is_admin) VALUES (?, ?, ?, ?, ?)')
+        .run(id, username, email || null, passwordHash, isAdmin ? 1 : 0);
+      return null;
+    })()
+  );
+  return refused ? { refused } : { id };
+}
+
+/**
+ * Changes a user's username, email and/or nickname; a field left undefined is kept, an
+ * email or nickname given as null or '' is cleared. Returns the updated row; 404/409 as UserError.
+ */
+function update(id, { username, email, nickname }) {
+  const sets = [];
+  const args = [];
+  if (username !== undefined) { sets.push('username = ?'); args.push(username); }
+  if (email !== undefined) { sets.push('email = ?'); args.push(email || null); }
+  if (nickname !== undefined) { sets.push('nickname = ?'); args.push(nickname || null); }
+  if (!findById(id)) throw new UserError(404, 'User not found');
+  if (sets.length) {
+    uniqueWrite(() =>
+      db.prepare(`UPDATE users SET ${sets.join(', ')}, updated_at = datetime('now') WHERE id = ?`).run(...args, id)
+    );
+  }
+  return findById(id);
+}
+
+/** Stores a new (hashed) password. False if the user is gone. */
+function setPassword(id, passwordHash) {
+  const result = db
+    .prepare("UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ?")
+    .run(passwordHash, id);
+  return result.changes === 1;
+}
+
+/** Stores the user's keyboard bindings (checked by the route), as JSON. */
+function setKeyBindings(id, bindings) {
+  db.prepare("UPDATE users SET key_bindings = ?, updated_at = datetime('now') WHERE id = ?")
+    .run(JSON.stringify(bindings), id);
+}
+
+const adminCount = () => db.prepare('SELECT COUNT(*) AS n FROM users WHERE is_admin = 1').get().n;
+
+/** Grants or takes away admin. Never takes it from the last admin (409). */
+function setAdmin(id, isAdmin) {
+  db.transaction(() => {
+    const user = findById(id);
+    if (!user) throw new UserError(404, 'User not found');
+    if (!isAdmin && user.is_admin === 1 && adminCount() <= 1) throw new UserError(409, LAST_ADMIN);
+    db.prepare("UPDATE users SET is_admin = ?, updated_at = datetime('now') WHERE id = ?").run(isAdmin ? 1 : 0, id);
+  })();
+}
+
+const KICKED = 'Your account was deleted';
+
+/**
+ * Deletes the account. Its game sessions, memberships, refresh tokens and recovery links
+ * go with it (ON DELETE CASCADE); the invites it made stay, made by nobody. Anyone it had
+ * connected to signaling, and everyone in the sessions it owned, is disconnected. Never
+ * deletes the last admin (409).
+ */
+function deleteUser(id) {
+  const ownedSessions = db.transaction(() => {
+    const user = findById(id);
+    if (!user) throw new UserError(404, 'User not found');
+    if (user.is_admin === 1 && adminCount() <= 1) throw new UserError(409, LAST_ADMIN);
+    const owned = db.prepare('SELECT id FROM game_sessions WHERE owner_id = ?').all(id).map((r) => r.id);
+    db.prepare('DELETE FROM users WHERE id = ?').run(id);
+    return new Set(owned);
+  })();
+  signaling.evictWhere((peer) => peer.userId === id || ownedSessions.has(peer.sessionId), { error: KICKED });
+}
+
+/** A page of users, newest first, optionally only those whose name or email contains `q`. */
+function list(page = 1, q = '') {
+  const offset = (page - 1) * PAGE_SIZE;
+  const filter = q ? `WHERE username LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\'` : '';
+  const pattern = `%${String(q).replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const filterArgs = q ? [pattern, pattern] : [];
+  const total = db.prepare(`SELECT COUNT(*) AS count FROM users ${filter}`).get(...filterArgs).count;
+  const rows = db
+    .prepare(
+      `SELECT id, username, email, is_admin, nickname, avatar_url, created_at
+       FROM users ${filter} ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?`
+    )
+    .all(...filterArgs, PAGE_SIZE, offset);
+  const data = rows.map(toAdminListItem);
+  return { data, page, total, count: data.length };
+}
+
+/** The shape the admin panel's list uses. */
+function toAdminListItem(u) {
+  return {
+    id: u.id,
+    userName: u.username,
+    email: u.email,
+    admin: u.is_admin === 1,
+    nickname: u.nickname,
+    avatarUrl: u.avatar_url,
+    createdAt: u.created_at,
+  };
+}
+
+/** What anyone may see of an account: no email, nothing about admin. */
+function toPublicProfile(u) {
+  return { id: u.id, userName: u.username, nickname: u.nickname ?? null, createdAt: u.created_at };
+}
+
+module.exports = {
+  PAGE_SIZE,
+  UserError,
+  takenColumn,
+  findById,
+  findByName,
+  findByEmail,
+  findByLogin,
+  nameTaken,
+  emailTaken,
+  create,
+  update,
+  setPassword,
+  setKeyBindings,
+  setAdmin,
+  deleteUser,
+  list,
+  toAdminListItem,
+  toPublicProfile,
+};

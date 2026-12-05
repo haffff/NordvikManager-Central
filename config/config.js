@@ -92,6 +92,26 @@ const config = Object.freeze({
   // and an optional token for GitHub's API (raises its rate limit; replies are cached anyway).
   releasesRepo: process.env.RELEASES_REPO || 'haffff/NordvikManager',
   githubToken: process.env.GITHUB_TOKEN || null,
+
+  // Password recovery by email (services/mailer.js, routes/user/account.js). On only when
+  // SMTP_HOST, MAIL_FROM and PUBLIC_URL (the address users open this server at, for the
+  // link in the mail) are all set.
+  mail: Object.freeze({
+    host: process.env.SMTP_HOST || null,
+    port: parseInt(process.env.SMTP_PORT || '587', 10),
+    secure: process.env.SMTP_SECURE === 'true',
+    user: process.env.SMTP_USER || null,
+    pass: process.env.SMTP_PASS || null,
+    from: process.env.MAIL_FROM || null,
+  }),
+  publicUrl: (process.env.PUBLIC_URL || '').replace(/\/+$/, '') || null,
+
+  // Whether registering needs an invite. Read on every call: the tests switch NO_INVITATION
+  // while running.
+  inviteRequired: () => process.env.NO_INVITATION !== 'true',
+
+  // Whether "forgot password" can send its mail (SMTP and the public address configured).
+  passwordRecoveryEnabled: () => !!(config.mail.host && config.mail.from && config.publicUrl),
 });
 
 module.exports = config;

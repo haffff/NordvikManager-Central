@@ -52,10 +52,13 @@ function tryConsumeInvite(key) {
 function listInvites(page = 1) {
   const offset = (page - 1) * PAGE_SIZE;
   const total = db.prepare('SELECT COUNT(*) as count FROM invites').get().count;
+  // createdByName: the creator's username, or null once their account is deleted (the
+  // invite stays usable; created_by is set to NULL).
   const data = db
     .prepare(
-      `SELECT key, created_by, expires_at, used, max_uses, use_count
-       FROM invites ORDER BY rowid DESC LIMIT ? OFFSET ?`
+      `SELECT i.key, i.created_by, u.username AS createdByName, i.expires_at, i.used, i.max_uses, i.use_count
+       FROM invites i LEFT JOIN users u ON u.id = i.created_by
+       ORDER BY i.rowid DESC LIMIT ? OFFSET ?`
     )
     .all(PAGE_SIZE, offset);
 

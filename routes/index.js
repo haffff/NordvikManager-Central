@@ -19,8 +19,7 @@ function mountRoutes(app) {
   app.use('/api/releases', createReleasesRouter({ repo: config.releasesRepo, token: config.githubToken }));
 
   app.get('/api/meta', (req, res) => {
-    //get isInvitationRequired from configuration
-    const isInvitationRequired = process.env.NO_INVITATION !== 'true';
+    const isInvitationRequired = config.inviteRequired();
 
     const stunServers = config.stunServers;
 
@@ -31,7 +30,10 @@ function mountRoutes(app) {
     // Whether registering needs the signup puzzle (GET /api/user/signupchallenge).
     const signupChallenge = config.signupChallenge;
 
-    res.json({ isInvitationRequired, stunServers, minBackendVersion, publicGamesAllowed, signupChallenge });
+    // Whether "forgot password" can mail a reset link (SMTP configured).
+    const passwordRecovery = config.passwordRecoveryEnabled();
+
+    res.json({ isInvitationRequired, stunServers, minBackendVersion, publicGamesAllowed, signupChallenge, passwordRecovery });
   });
 
   // Full ICE config incl. short-lived TURN credentials. Authenticated, unlike /api/meta,

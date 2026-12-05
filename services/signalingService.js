@@ -75,6 +75,19 @@ function evictPeer(socketId, { error } = {}) {
   }
 }
 
+/**
+ * Evicts every peer `predicate(peer)` picks (e.g. all sockets of a deleted user, and those
+ * of the sessions that went with them). Returns how many were evicted.
+ */
+function evictWhere(predicate, { error } = {}) {
+  const doomed = [];
+  for (const [socketId, peer] of peers.entries()) {
+    if (predicate(peer)) doomed.push(socketId);
+  }
+  for (const socketId of doomed) evictPeer(socketId, { error });
+  return doomed.length;
+}
+
 function getPeer(socketId) {
   return peers.get(socketId) || null;
 }
@@ -210,6 +223,7 @@ module.exports = {
   addPeer,
   removePeer,
   evictPeer,
+  evictWhere,
   getPeer,
   registerGm,
   getGmSocket,

@@ -18,6 +18,13 @@ function pruneRefreshTokens(now = new Date()) {
     .run(now.toISOString()).changes;
 }
 
+// Password recovery links: used ones and expired ones are of no more use.
+function prunePasswordResets(now = new Date()) {
+  return db
+    .prepare('DELETE FROM password_resets WHERE used = 1 OR expires_at < ?')
+    .run(now.toISOString()).changes;
+}
+
 function pruneInvites(now = new Date()) {
   const cutoff = new Date(now.getTime() - INVITE_KEEP_DAYS * DAY_MS).toISOString();
   return db.prepare('DELETE FROM invites WHERE expires_at < ?').run(cutoff).changes;
@@ -54,10 +61,11 @@ function runCleanup(now = new Date(), { sessionExpiryDays = config.sessionExpiry
   const result = {
     refreshTokens: pruneRefreshTokens(now),
     invites: pruneInvites(now),
+    passwordResets: prunePasswordResets(now),
     sessions: pruneSessions(now, sessionExpiryDays),
   };
-  if (result.refreshTokens || result.invites || result.sessions) {
-    logger.info(`[cleanup] removed refreshTokens=${result.refreshTokens} invites=${result.invites} sessions=${result.sessions} (session expiry ${sessionExpiryDays || 'off'} days)`);
+  if (result.refreshTokens || result.invites || result.passwordResets || result.sessions) {
+    logger.info(`[cleanup] removed refreshTokens=${result.refreshTokens} invites=${result.invites} passwordResets=${result.passwordResets} sessions=${result.sessions} (session expiry ${sessionExpiryDays || 'off'} days)`);
   }
   return result;
 }
@@ -80,6 +88,7 @@ function startCleanup({ intervalMs = CLEANUP_INTERVAL_MS } = {}) {
 module.exports = {
   pruneRefreshTokens,
   pruneInvites,
+  prunePasswordResets,
   touchLiveSessions,
   pruneSessions,
   runCleanup,

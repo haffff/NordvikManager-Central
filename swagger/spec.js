@@ -45,9 +45,21 @@ const spec = {
       UserInfo: {
         type: 'object',
         properties: {
+          id: { type: 'string', format: 'uuid' },
           admin: { type: 'boolean' },
           userName: { type: 'string' },
           email: { type: 'string', nullable: true },
+          nickname: { type: 'string', nullable: true },
+          createdAt: { type: 'string' },
+        },
+      },
+      PublicProfile: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          userName: { type: 'string' },
+          nickname: { type: 'string', nullable: true },
+          createdAt: { type: 'string' },
         },
       },
       UserListItem: {
@@ -138,6 +150,7 @@ const spec = {
   tags: [
     { name: 'Auth', description: 'Login, logout, token refresh' },
     { name: 'Users', description: 'User account management (admin only where noted)' },
+    { name: 'Account', description: 'Your own account (the /profile page), public profiles and password recovery' },
     { name: 'Invites', description: 'Invite code management (admin only)' },
     { name: 'Game Sessions', description: 'Game session management' },
     { name: 'WebRTC', description: 'Active signaling session info (Socket.io handles actual signaling)' },
@@ -229,11 +242,10 @@ const spec = {
     '/api/user/logout': {
       get: {
         tags: ['Auth'],
-        summary: 'Logout',
-        description: 'Clears the cookies and revokes all refresh tokens for the current user.',
+        summary: 'Logout (GET or POST)',
+        description: 'Ends every session of the user (refresh tokens, GM tickets and access tokens) and clears both cookies. Needs no valid access token: with only the nm_refresh cookie left, its owner is signed out. Always 200.',
         responses: {
           200: { description: 'Logged out' },
-          401: { description: 'Not authenticated' },
         },
       },
     },
@@ -341,7 +353,10 @@ const spec = {
       get: {
         tags: ['Users'],
         summary: 'List all users (admin)',
-        parameters: [{ name: 'page', in: 'query', schema: { type: 'integer', default: 1 } }],
+        parameters: [
+          { name: 'page', in: 'query', schema: { type: 'integer', default: 1 }, description: 'Anything but a whole number from 1 up is page 1.' },
+          { name: 'q', in: 'query', schema: { type: 'string', maxLength: 100 }, description: 'Only users whose username or email contains this.' },
+        ],
         responses: {
           200: { description: 'Paginated user list', content: { 'application/json': { schema: { $ref: '#/components/schemas/PaginatedUsers' } } } },
           401: { description: 'Not authenticated' },
@@ -361,6 +376,7 @@ const spec = {
           401: { description: 'Not authenticated' },
           403: { description: 'Admin required' },
           404: { description: 'User not found' },
+          409: { description: 'The last admin cannot be deleted' },
         },
       },
     },
@@ -392,6 +408,103 @@ const spec = {
           403: { description: 'Admin required' },
           409: { description: 'Username already taken' },
         },
+      },
+    },
+
+    '/api/user/updateuser': {
+      post: {
+        tags: ['Users'],
+        summary: 'Change a user (admin)',
+        description: 'A field left out is kept; email or nickname sent empty is cleared.',
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: {
+                type: 'object',
+                required: ['userID'],
+                properties: {
+                  userID: { type: 'string', format: 'uuid' },
+                  userName: { type: 'string', pattern: '^[a-zA-Z0-9_]+$' },
+                  email: { type: 'string', format: 'email' },
+                  nickname: { type: 'string', maxLength: 50 },
+                },
+              } } },
+        },
+        responses: {
+          200: { description: 'The updated user', content: { 'application/json': { schema: { $ref: '#/components/schemas/UserListItem' } } } },
+          403: { description: 'Admin required' },
+          404: { description: 'User not found' },
+          409: { description: 'Username or email already in use' },
+        },
+      },
+    },
+
+    '/api/user/profile': {
+      get: {
+        tags: ['Account'],
+        summary: "Someone's public profile (no auth)",
+        parameters: [{ name: 'userId', in: 'query', required: true, schema: { type: 'string', format: 'uuid' } }],
+        responses: {
+          200: { description: 'Public profile (never the email)', content: { 'application/json': { schema: { $ref: '#/components/schemas/PublicProfile' } } } },
+          404: { description: 'User not found' },
+        },
+      },
+    },
+
+    '/api/user/account/nickname': {
+      post: {
+        tags: ['Account'],
+        summary: 'Set your nickname (empty removes it)',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { nickname: { type: 'string', maxLength: 50 } } } } } },
+        responses: { 200: { description: '{ nickname }' }, 401: { description: 'Not authenticated' } },
+      },
+    },
+
+    '/api/user/account/email': {
+      post: {
+        tags: ['Account'],
+        summary: 'Change your email (empty removes it)',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['currentPassword'], properties: { email: { type: 'string', format: 'email' }, currentPassword: { type: 'string', format: 'password' } } } } } },
+        responses: { 200: { description: '{ email }' }, 401: { description: 'Not authenticated, or wrong current password' }, 409: { description: 'Email already in use' } },
+      },
+    },
+
+    '/api/user/account/password': {
+      post: {
+        tags: ['Account'],
+        summary: 'Change your password',
+        description: 'Ends every other session; this client gets new tokens, as login hands them out (refreshMode "cookie" supported).',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['currentPassword', 'newPassword'], properties: { currentPassword: { type: 'string', format: 'password' }, newPassword: { type: 'string', format: 'password', minLength: 6 }, refreshMode: { type: 'string', enum: ['cookie'] } } } } } },
+        responses: { 200: { description: 'New tokens' }, 401: { description: 'Not authenticated, or wrong current password' } },
+      },
+    },
+
+    '/api/user/account/delete': {
+      post: {
+        tags: ['Account'],
+        summary: 'Delete your own account',
+        description: 'Your games go with it; signaling sockets are dropped; the cookies are cleared. The last admin cannot.',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['currentPassword'], properties: { currentPassword: { type: 'string', format: 'password' } } } } } },
+        responses: { 200: { description: 'Deleted' }, 401: { description: 'Wrong current password' }, 409: { description: 'You are the last admin' } },
+      },
+    },
+
+    '/api/user/forgotpassword': {
+      post: {
+        tags: ['Account'],
+        summary: 'Mail a password reset link (no auth, 5 an hour)',
+        description: 'The same answer whatever the account. The link (PUBLIC_URL/profile/reset#token=...) is good for one hour, once. 404 while recovery is not set up (/api/meta passwordRecovery).',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['login'], properties: { login: { type: 'string', description: 'Username or email' } } } } } },
+        responses: { 200: { description: '{ message }' }, 404: { description: 'Password recovery not set up' }, 429: { description: 'Too many attempts' } },
+      },
+    },
+
+    '/api/user/resetpasswordtoken': {
+      post: {
+        tags: ['Account'],
+        summary: 'Set a new password with a mailed reset token (no auth)',
+        description: 'Uses the token up and ends every session of the account.',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['token', 'newPassword'], properties: { token: { type: 'string' }, newPassword: { type: 'string', format: 'password', minLength: 6 } } } } } },
+        responses: { 200: { description: 'Password set' }, 400: { description: 'Invalid or expired token' } },
       },
     },
 
@@ -448,6 +561,7 @@ const spec = {
           401: { description: 'Not authenticated' },
           403: { description: 'Admin required' },
           404: { description: 'User not found' },
+          409: { description: 'The last admin cannot be demoted' },
         },
       },
     },

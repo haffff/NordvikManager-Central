@@ -1,0 +1,284 @@
+'use strict';
+
+const express = require('express');
+const { body, query } = require('express-validator');
+const rateLimit = require('express-rate-limit');
+
+const config = require('../../config/config');
+const authService = require('../../services/authService');
+const userService = require('../../services/userService');
+const mailer = require('../../services/mailer');
+const logger = require('../../logger');
+const auth = require('../../middleware/auth');
+const { validate, emailField, newPasswordField, NICKNAME_MAX } = require('../../middleware/validate');
+const { clearAuthCookies, signIn } = require('./tokens');
+
+// The signed-in user's own account (the profile page, static/profile/), public profiles,
+// password recovery by email, and per-user settings (keyboard bindings).
+
+const router = express.Router();
+
+// Answers 401 unless `currentPassword` is the user's password. Used by every change that
+// could lock the owner out (email, password, deleting the account), so a session left
+// open somewhere isn't enough for them.
+async function checkCurrentPassword(req, res) {
+  const user = userService.findById(req.user.id);
+  if (!user) {
+    res.status(401).json({ error: 'Authentication required' });
+    return null;
+  }
+  if (!(await authService.comparePassword(req.body.currentPassword, user.password_hash))) {
+    res.status(401).json({ error: 'Current password is incorrect' });
+    return null;
+  }
+  return user;
+}
+
+const currentPasswordField = () => body('currentPassword').isString().notEmpty().isLength({ max: 128 });
+
+// GET /api/user/userinfo
+// `admin`, `userName` and `email` are what the clients read; `id` and `nickname` came later.
+router.get('/userinfo', auth, (req, res) => {
+  const user = userService.findById(req.user.id);
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  res.json({
+    id: user.id,
+    admin: user.is_admin === 1,
+    userName: user.username,
+    email: user.email,
+    nickname: user.nickname ?? null,
+    createdAt: user.created_at,
+  });
+});
+
+// GET /api/user/profile?userId=
+// Public: what anyone may see of an account (name, nickname, since when). The GM's player
+// list shows it, and the profile page's public view (/profile?userId=).
+router.get(
+  '/profile',
+  [query('userId').trim().notEmpty().isLength({ max: 64 })],
+  validate,
+  (req, res) => {
+    const user = userService.findById(req.query.userId);
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    res.json(userService.toPublicProfile(user));
+  }
+);
+
+// GET /api/user/GetUserNameById
+router.get(
+  '/GetUserNameById',
+  auth,
+  [query('id').trim().notEmpty()],
+  validate,
+  (req, res) => {
+    const user = userService.findById(req.query.id);
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    res.json({ userName: user.username });
+  }
+);
+
+// POST /api/user/account/nickname { nickname }  (empty clears it)
+router.post(
+  '/account/nickname',
+  auth,
+  [body('nickname').optional({ values: 'null' }).isString().trim().isLength({ max: NICKNAME_MAX })],
+  validate,
+  (req, res) => {
+    const user = userService.update(req.user.id, { nickname: req.body.nickname || null });
+    res.json({ nickname: user.nickname ?? null });
+  }
+);
+
+// POST /api/user/account/email { email, currentPassword }  (empty email removes it)
+router.post(
+  '/account/email',
+  auth,
+  [emailField('email'), currentPasswordField()],
+  validate,
+  async (req, res) => {
+    const email = req.body.email || null;
+    if (email && userService.emailTaken(email, req.user.id)) {
+      return res.status(409).json({ error: 'Email already in use' });
+    }
+    if (!(await checkCurrentPassword(req, res))) return;
+    const user = userService.update(req.user.id, { email });
+    res.json({ email: user.email ?? null });
+  }
+);
+
+// POST /api/user/account/password { currentPassword, newPassword, refreshMode? }
+// Every other session ends (refresh tokens, GM tickets, access tokens); this client is
+// signed in again with new tokens, the way login hands them out.
+router.post(
+  '/account/password',
+  auth,
+  [currentPasswordField(), newPasswordField('newPassword')],
+  validate,
+  async (req, res) => {
+    const user = await checkCurrentPassword(req, res);
+    if (!user) return;
+    const hash = await authService.hashPassword(req.body.newPassword);
+    if (!userService.setPassword(user.id, hash)) return res.status(404).json({ error: 'User not found' });
+    authService.revokeRefreshTokensForUser(user.id);
+    signIn(req, res, 200, userService.findById(user.id));
+  }
+);
+
+// POST /api/user/account/delete { currentPassword }
+// Deletes the signed-in account, as an admin deleting it would (services/userService.js):
+// its games go with it, the last admin can't leave.
+router.post(
+  '/account/delete',
+  auth,
+  [currentPasswordField()],
+  validate,
+  async (req, res) => {
+    const user = await checkCurrentPassword(req, res);
+    if (!user) return;
+    userService.deleteUser(user.id);
+    clearAuthCookies(res);
+    res.sendStatus(200);
+  }
+);
+
+// ── Password recovery ────────────────────────────────────────────────────────
+
+const recoveryLimiter = (limit) =>
+  rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many attempts, please try again later' },
+  });
+
+const FORGOT_ANSWER = {
+  message: 'If that account exists and has an email address, a link to reset its password is on its way.',
+};
+
+// POST /api/user/forgotpassword { login }  (a username or an email)
+// The same answer whether or not the account exists or has an email, and the mail goes out
+// after it, so neither the answer nor its timing tells which.
+router.post(
+  '/forgotpassword',
+  recoveryLimiter(5),
+  [
+    body('login').isString().trim().notEmpty().isLength({ max: 254 }),
+    // An email is normalized the way it was when stored (middleware/validate.js emailField).
+    body('login').if(body('login').contains('@')).normalizeEmail(),
+  ],
+  validate,
+  (req, res) => {
+    if (!config.passwordRecoveryEnabled()) {
+      return res.status(404).json({ error: 'Password recovery by email is not set up on this server' });
+    }
+    res.json(FORGOT_ANSWER);
+
+    const user = userService.findByLogin(req.body.login);
+    if (!user?.email) return;
+    const token = authService.createPasswordResetToken(user.id);
+    const link = `${config.publicUrl}/profile/reset#token=${encodeURIComponent(token)}`;
+    logger.info(`[recovery] reset link created for userId=${user.id}`);
+    mailer.sendPasswordReset({
+      to: user.email,
+      username: user.username,
+      link,
+      validMinutes: Math.round(authService.RESET_TOKEN_TTL_MS / 60000),
+    });
+  }
+);
+
+// POST /api/user/resetpasswordtoken { token, newPassword }
+// Sets the password the mailed link allows; the link is used up and every session of the
+// account ends. The client signs in afterwards with the new password.
+router.post(
+  '/resetpasswordtoken',
+  recoveryLimiter(20),
+  [body('token').isString().trim().notEmpty().isLength({ max: 200 }), newPasswordField('newPassword')],
+  validate,
+  async (req, res) => {
+    const invalid = () => res.status(400).json({ error: 'This reset link is invalid or has expired' });
+    // Checked before the hash, used up after it: a wrong link costs no hash, and a hash the
+    // server is too busy for (503) leaves the link usable.
+    if (!authService.peekPasswordResetToken(req.body.token)) return invalid();
+    const hash = await authService.hashPassword(req.body.newPassword);
+    const userId = authService.consumePasswordResetToken(req.body.token);
+    if (!userId || !userService.setPassword(userId, hash)) return invalid();
+    authService.revokeRefreshTokensForUser(userId);
+    res.sendStatus(200);
+  }
+);
+
+// ── Keyboard bindings ────────────────────────────────────────────────────────
+
+// Key-combo format, e.g. "Ctrl+Shift+G" or "DELETE". Order must match the
+// frontend's CreateActionName emission order (Ctrl, Shift, Alt).
+const KEYBOARD_BINDING_KEY_REGEX = /^(Ctrl\+)?(Shift\+)?(Alt\+)?(.|HOME|DELETE|INSERT|PAGEUP|END|PAGEDOWN|BACKSPACE)$/;
+
+// "panel.command" optionally followed by whitespace and an argument tail
+// (e.g. "Playlist.PlaySound --resourceId=abc-123") — a ClientMediator command
+// reference the frontend parses and dispatches. An empty string is a valid
+// tombstone value (unbinds a built-in default's key client-side). Must stay in
+// sync with COMMAND_REGEX (frontend KeyBoardEventsManager.js) and
+// KeyboardBindingCommandRegex (Backend UserController.cs).
+const KEYBOARD_BINDING_COMMAND_REGEX = /^[A-Za-z_][\w-]*\.[A-Za-z_][\w-]*(\s+\S.*)?$/;
+const MAX_KEYBOARD_BINDINGS = 200;
+
+// Room for a command plus a GUID-valued argument or two.
+const MAX_KEYBOARD_BINDING_STRING_LENGTH = 256;
+
+// GET /api/user/KeyboardBindings
+router.get('/KeyboardBindings', auth, (req, res) => {
+  const user = userService.findById(req.user.id);
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  try {
+    res.json(JSON.parse(user.key_bindings || '{}'));
+  } catch {
+    res.json({});
+  }
+});
+
+// POST /api/user/KeyboardBindings
+router.post(
+  '/KeyboardBindings',
+  auth,
+  [
+    body().isObject().withMessage('Body must be an object'),
+    body().custom((bindings) => {
+      if (Array.isArray(bindings)) {
+        throw new Error('Body must be an object, not an array');
+      }
+
+      const entries = Object.entries(bindings);
+      if (entries.length > MAX_KEYBOARD_BINDINGS) {
+        throw new Error(`Too many bindings (max ${MAX_KEYBOARD_BINDINGS})`);
+      }
+
+      for (const [key, value] of entries) {
+        if (
+          typeof key !== 'string' ||
+          key.length > MAX_KEYBOARD_BINDING_STRING_LENGTH ||
+          !KEYBOARD_BINDING_KEY_REGEX.test(key)
+        ) {
+          throw new Error(`Invalid key combination: ${key}`);
+        }
+        if (typeof value !== 'string' || value.length > MAX_KEYBOARD_BINDING_STRING_LENGTH) {
+          throw new Error(`Invalid binding value for ${key}`);
+        }
+        if (value !== '' && !KEYBOARD_BINDING_COMMAND_REGEX.test(value)) {
+          throw new Error(`Invalid command format for ${key}: ${value}`);
+        }
+      }
+
+      return true;
+    }),
+  ],
+  validate,
+  (req, res) => {
+    userService.setKeyBindings(req.user.id, req.body);
+    res.sendStatus(200);
+  }
+);
+
+module.exports = router;

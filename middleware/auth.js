@@ -17,7 +17,9 @@ function auth(req, res, next) {
     return res.status(401).json({ error: 'Authentication required' });
   }
 
-  const payload = authService.verifyAccessToken(token);
+  // Checked against the database: a deleted user, a revoked admin flag or a logout counts
+  // at once (authService.authenticateAccessToken).
+  const payload = authService.authenticateAccessToken(token);
   if (!payload) {
     return res.status(401).json({ error: 'Invalid or expired token' });
   }

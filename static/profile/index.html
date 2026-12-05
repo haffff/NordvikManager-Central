@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <title>Your account · NordvikManager</title>
+  <meta name="theme-color" content="#0D1424" />
+  <link rel="icon" href="/img/favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Inter:wght@400;500;600&display=swap" />
+  <link rel="stylesheet" href="/profile-assets/profile.css" />
+  <script src="/profile-assets/profile.js" defer></script>
+</head>
+<body>
+  <header class="bar">
+    <div class="wrap bar__inner">
+      <a class="wordmark" href="/" aria-label="NordvikManager home">
+        <svg class="wordmark__moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2a10 10 0 1 0 7 17A8 8 0 0 1 15 2z" /></svg>
+        <span>Nordvik<span class="wordmark__thin">Manager</span></span>
+      </a>
+      <nav class="nav" aria-label="Main">
+        <a href="/user-guide">Guide</a>
+        <a href="/profile" id="nav-account">Your account</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap main" id="main">
+    <p class="loading" id="loading">Loading…</p>
+
+    <!-- Someone's public profile: /profile?userId=… -->
+    <section class="panel" id="view-public" hidden>
+      <p class="eyebrow">Player profile</p>
+      <h1 id="public-name"></h1>
+      <p class="sub" id="public-nickname"></p>
+      <dl class="facts">
+        <dt>Member since</dt><dd id="public-since"></dd>
+      </dl>
+    </section>
+
+    <!-- Not found / error -->
+    <section class="panel" id="view-missing" hidden>
+      <h1>Not found</h1>
+      <p class="sub" id="missing-text">This account doesn't exist, or was deleted.</p>
+      <p><a href="/profile">Go to your account</a></p>
+    </section>
+
+    <!-- Signed out: log in, or ask for a reset link -->
+    <section class="panel narrow" id="view-login" hidden>
+      <p class="eyebrow">Your account</p>
+      <h1>Sign in</h1>
+      <form id="login-form" class="form" novalidate>
+        <label>Username
+          <input name="UserName" type="text" autocomplete="username" required maxlength="100" />
+        </label>
+        <label>Password
+          <input name="password" type="password" autocomplete="current-password" required maxlength="128" />
+        </label>
+        <p class="msg" role="alert"></p>
+        <button class="btn btn--primary" type="submit">Sign in</button>
+      </form>
+      <p class="aside" id="forgot-toggle-wrap" hidden><button class="link" type="button" id="forgot-toggle">Forgot your password?</button></p>
+
+      <form id="forgot-form" class="form form--sub" novalidate hidden>
+        <h2>Reset your password</h2>
+        <p class="hint">Enter your username or email. If the account has an email address, we'll send it a link to choose a new password.</p>
+        <label>Username or email
+          <input name="login" type="text" autocomplete="username" required maxlength="254" />
+        </label>
+        <p class="msg" role="alert"></p>
+        <button class="btn" type="submit">Send reset link</button>
+      </form>
+    </section>
+
+    <!-- /profile/reset#token=… -->
+    <section class="panel narrow" id="view-reset" hidden>
+      <p class="eyebrow">Password recovery</p>
+      <h1>Choose a new password</h1>
+      <form id="reset-form" class="form" novalidate>
+        <label>New password
+          <input name="newPassword" type="password" autocomplete="new-password" required minlength="6" maxlength="128" />
+        </label>
+        <label>Repeat it
+          <input name="confirm" type="password" autocomplete="new-password" required minlength="6" maxlength="128" />
+        </label>
+        <p class="msg" role="alert"></p>
+        <button class="btn btn--primary" type="submit">Set password</button>
+      </form>
+      <p class="done" id="reset-done" hidden>Your password is set, and every device was signed out. <a href="/profile">Sign in</a> with the new one.</p>
+    </section>
+
+    <!-- Signed in: the account itself -->
+    <section id="view-account" hidden>
+      <div class="panel head">
+        <div>
+          <p class="eyebrow">Your account</p>
+          <h1 id="acct-name"></h1>
+          <p class="sub"><span id="acct-badge" class="badge" hidden>Admin</span> Member since <span id="acct-since"></span></p>
+        </div>
+        <div class="head__actions">
+          <a class="btn btn--ghost" id="acct-public-link" href="#">Public profile</a>
+          <a class="btn btn--ghost" id="acct-admin-link" href="/client-admin/" hidden>Admin panel</a>
+          <button class="btn" id="logout-btn" type="button">Sign out</button>
+        </div>
+      </div>
+
+      <p class="notice" id="no-email-hint" hidden>
+        Your account has no email address. Add one below to be able to reset your password if you forget it.
+      </p>
+
+      <div class="grid">
+        <form class="panel form" id="nickname-form" novalidate>
+          <h2>Nickname</h2>
+          <p class="hint">Shown next to your username, e.g. in a GM's player list. Leave empty for none.</p>
+          <label>Nickname
+            <input name="nickname" type="text" maxlength="50" autocomplete="nickname" />
+          </label>
+          <p class="msg" role="alert"></p>
+          <button class="btn" type="submit">Save nickname</button>
+        </form>
+
+        <form class="panel form" id="email-form" novalidate>
+          <h2>Email</h2>
+          <p class="hint">Only used to reset your password. Never shown to other players.</p>
+          <label>Email
+            <input name="email" type="email" maxlength="254" autocomplete="email" />
+          </label>
+          <label>Current password
+            <input name="currentPassword" type="password" autocomplete="current-password" required maxlength="128" />
+          </label>
+          <p class="msg" role="alert"></p>
+          <button class="btn" type="submit">Save email</button>
+        </form>
+
+        <form class="panel form" id="password-form" novalidate>
+          <h2>Password</h2>
+          <p class="hint">Changing it signs you out everywhere else, including GM servers you're logged in on.</p>
+          <label>Current password
+            <input name="currentPassword" type="password" autocomplete="current-password" required maxlength="128" />
+          </label>
+          <label>New password
+            <input name="newPassword" type="password" autocomplete="new-password" required minlength="6" maxlength="128" />
+          </label>
+          <label>Repeat new password
+            <input name="confirm" type="password" autocomplete="new-password" required minlength="6" maxlength="128" />
+          </label>
+          <p class="msg" role="alert"></p>
+          <button class="btn" type="submit">Change password</button>
+        </form>
+
+        <form class="panel form danger" id="delete-form" novalidate>
+          <h2>Delete account</h2>
+          <p class="hint">Deletes your account and every game you created, for good. Games you joined lose you as a player.</p>
+          <label>Type your username to confirm
+            <input name="confirmName" type="text" autocomplete="off" required maxlength="100" />
+          </label>
+          <label>Current password
+            <input name="currentPassword" type="password" autocomplete="current-password" required maxlength="128" />
+          </label>
+          <p class="msg" role="alert"></p>
+          <button class="btn btn--danger" type="submit">Delete my account</button>
+        </form>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,7 +1,8 @@
 'use strict';
 
 const express = require('express');
-const { body, query, validationResult } = require('express-validator');
+const { body, query } = require('express-validator');
+const { validate } = require('../middleware/validate');
 const auth = require('../middleware/auth');
 const { largeBody } = require('../middleware/requestLimits');
 const authService = require('../services/authService');
@@ -33,14 +34,6 @@ const joinLimiterPerUser = rateLimit({
   limit: JOIN_FAILURES_PER_USER,
   keyGenerator: (req) => `user:${req.user.id}`,
 });
-
-function validate(req, res, next) {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    return res.status(400).json({ errors: errors.array() });
-  }
-  next();
-}
 
 // GET /api/gamelist/getgames
 router.get('/getgames', auth, (req, res) => {
