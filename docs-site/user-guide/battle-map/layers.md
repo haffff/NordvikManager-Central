@@ -29,6 +29,8 @@ Set the state either:
 
 :::caution
 Hiding happens in each player's browser: the elements of a GM-only or hidden layer are still sent to players, just not drawn. It keeps things out of sight, not secret from someone who inspects the page. Don't put anything there you couldn't live with a player finding.
+
+For something players mustn't get at all, draw a GM-only area instead (**Draw → Area → Visible to → GM only**, see [Draw tools](./overview.md#draw-tools)): the server never sends it to them.
 :::
 
 The built-in Background, Token and Grid layers are always visible.
