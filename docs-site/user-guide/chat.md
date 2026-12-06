@@ -48,3 +48,12 @@ The **magnifier** next to the box searches the chat: text the message **Contains
 ## Rolling without commands
 
 The **🎲 button** next to *Send* opens the dice roller, which builds the roll for you. See [Rolling dice](./rolling-dice.md).
+
+## Cleaning up the chat (GM)
+
+The GM and co-GMs can delete messages. The messages are deleted for everyone and from the saved history; this can't be undone.
+
+- **One message:** point at it and click the **×** in its corner.
+- **The whole chat:** click the **broom** next to *Send*, and confirm. This deletes every message, rolls and whispers included.
+
+Players don't see these buttons.
