@@ -83,7 +83,9 @@ You can connect an AI app that supports MCP to the game: Claude Code, Claude Des
 3. Give the connection a name (for example *Claude on my laptop*) and choose how long it works, then **Make connection**.
 4. Copy the setup for your app. **The token is shown only once.** Then do what the tab says:
    - **Claude Code:** run the command in a terminal.
-   - **Claude Desktop:** add it to `claude_desktop_config.json` (**Settings → Developer → Edit Config**) and restart Claude. This needs [Node.js](https://nodejs.org).
+   - **Claude Desktop:** select **Download for Claude Desktop**, open the downloaded file (double-click it, or drag it onto Claude Desktop) and choose **Install**. When Claude asks for the connection token, paste the token. Nothing else to install. To set it up by hand instead, open **Or set it up by hand**: it goes in `claude_desktop_config.json` and needs [Node.js](https://nodejs.org).
+
+     Claude's **Add custom connector** doesn't work for this: Anthropic's servers make that connection, so it needs a public https address, and it signs in another way than with a token.
    - **VS Code:** add it to `.vscode/mcp.json`, or use **MCP: Open User Configuration**.
    - **Cursor:** add it to `~/.cursor/mcp.json`.
 5. Ask your AI about the game: *"What's happening in my game?"*
