@@ -22,7 +22,7 @@ A custom layer can be in one of three states:
 Use **GM only** for notes, traps and secret doors you want in view while running the game. Use **Hidden** for prepared content you'll reveal later: set it back to **Visible** and it appears for everyone at once, without a reload.
 
 Set the state either:
-- in **Game Settings → Grid Settings → Custom Layers**, with the eye button (Hidden) and the GM button (GM only) on the layer's row; or
+- in **Game Settings → Grid Settings → Custom Layers**, with the three buttons on the layer's row: Visible (eye), GM only (crossed-out eye) and Hidden (ban); or
 - from the battle map's right-click menu (with nothing selected): **Layers → *layer name* → Visible / GM only / Hidden**.
 
 **Move to layer** in the right-click menu marks GM-only and hidden layers, so you don't move something there by accident.
