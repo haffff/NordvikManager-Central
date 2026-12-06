@@ -123,12 +123,15 @@ Every tool works only as far as the player the AI acts as may: an AI playing a p
 | `get_properties`, `set_property` | Reads and changes the properties of a token, a card, a map or the game (changing needs Edit). |
 | `get_turn_order`, `end_turn` | The turn order, and ending the turn. |
 | `list_actions`, `run_action` | The game's [actions](/addon-guide/actions/overview), and running one. |
+| `list_materials`, `read_material` | The game's [materials](./materials.md) the player may see (their own, or all of them for a GM), and the text of one: token files, card pages, data. Pictures and sounds can't be read. |
+| `get_token_format` | How [token files](/addon-guide/tokens) work, with the full schema they're checked against. |
 
 **Building the game** (only while the game has **Allow changing the game** on; mostly GMs: each needs the same rights as doing it by hand)
 
 | Area | Tools | Does |
 |---|---|---|
 | Tokens | `create_token`, `update_element`, `delete_element` | Places a token from a card or a token file; changes a token or shape (position, rotation, size, visibility, layer, text); removes one. |
+| Token files | `save_token_file` | Writes a token file (bars, labels, status icons, quick-edit fields) and saves it as a material. It's checked against the token editor's rules first: a broken file is never saved, and the AI is told what to fix. An existing file is overwritten only when the AI is asked to, and only by its uploader or a GM. Open it in the [token editor](/addon-guide/tokens) to see it drawn and adjust it. |
 | Cards | `list_templates`, `create_card`, `update_card`, `delete_card`, `delete_property` | Makes cards from templates, with their values and an owner; renames them; deletes cards or properties. |
 | Maps | `create_map`, `update_map`, `create_battle_map`, `show_map` | Adds maps and sets their name and grid; shows a map to everyone. |
 | Turn order | `add_to_turn_order`, `set_initiative`, `sort_turn_order`, `remove_from_turn_order`, `reset_turn_order` | Builds and sorts the order, with hidden entries for the GM; clears it after the fight. |
