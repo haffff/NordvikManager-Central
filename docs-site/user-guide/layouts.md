@@ -14,7 +14,7 @@ A **layout** is a saved arrangement of windows: which ones are open, where they'
 - **Switch layout:** pick one under **Layouts** in the menu. The windows rearrange at once.
 - **Save your own:** **Layouts → Save current** and give it a name. It appears in the list for you.
 - **Delete:** the **✕** next to a layout you saved.
-- **Back to the start:** **Layouts → Reset my layout** returns to the game's default layout and forgets your remembered arrangement.
+- **Back to the start:** **Layouts → Reset my layout** returns to your starting layout (the one the GM gave you, or the game's default) and forgets your remembered arrangement.
 
 The battle map in a saved layout remembers which map it was showing.
 
@@ -24,7 +24,8 @@ The battle map in a saved layout remembers which map it was showing.
 **Layouts → Layout Manager** manages every layout in the game.
 :::
 
-- **Default layout for new players:** the layout a player gets when they first open the game, and after **Reset my layout**. New games start with one called *Default*: the tools and battle map on the left, the chat on the right.
+- **Default layout:** the layout everyone gets when they first open the game, and after **Reset my layout**, unless they have their own (below). New games start with one called *Default*: the tools and battle map on the left, the chat on the right.
+- **Layout for each player:** gives one player, or yourself, a different starting layout, e.g. your GM tools for you and the map and character sheet for the players. Each player's row picks *Game's default* or one of the layouts; a badge on the layout names who gets it. The layout needn't be shared with them. Players who are remembering their own arrangement (see below) keep it until **Reset my layout**.
 - **Save current arrangement as a new layout**, **Rename**, **Remove**.
 - **Overwrite with current arrangement:** replaces a layout with what's on your screen now.
 - **Apply this layout:** switches your own screen to it.

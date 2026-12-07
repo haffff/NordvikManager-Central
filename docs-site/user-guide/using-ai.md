@@ -137,7 +137,7 @@ Every tool works only as far as the player the AI acts as may: an AI playing a p
 | Cards | `list_templates`, `create_card`, `update_card`, `delete_card`, `delete_property` | Makes cards from templates, with their values and an owner; renames them; deletes cards or properties. |
 | Maps | `create_map`, `update_map`, `create_battle_map`, `show_map` | Adds maps and sets their name and grid; shows a map to everyone. |
 | Turn order | `add_to_turn_order`, `set_initiative`, `sort_turn_order`, `remove_from_turn_order`, `reset_turn_order` | Builds and sorts the order, with hidden entries for the GM; clears it after the fight. |
-| Layouts | `list_layouts`, `create_layout`, `apply_layout`, `set_default_layout`, `delete_layout` | Makes a layout from a description (or the *combat*, *exploration* and *roleplay* presets), switches everyone to it, makes it new players' default. |
+| Layouts | `list_layouts`, `create_layout`, `apply_layout`, `set_default_layout`, `delete_layout` | Makes a layout from a description (or the *combat*, *exploration* and *roleplay* presets), switches everyone to it, makes it the game's default or one player's own (`set_default_layout` with `playerId`). |
 | Actions | `create_action`, `update_action`, `enable_action`, `delete_action` | Writes and changes [actions](/addon-guide/actions/overview), following [the guide for AI assistants](pathname:///ai/ACTIONS.md). A new action is added switched off, for the GM to check. |
 | Settings | `update_game_settings` | The game's name, description, picture, distances, character sheets and layout rules. Never the password or script rights. |
 
