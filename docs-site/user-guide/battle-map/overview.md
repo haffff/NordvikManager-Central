@@ -105,8 +105,22 @@ Addons can add their own entries to this menu.
 | **Ctrl+C** / **Ctrl+V** | Copy / paste the selection |
 | **Delete** | Delete the selection |
 | **Shift+G** / **Shift+U** | Group / ungroup the selection (tokens are left out of groups) |
+| **Ctrl+Z** / **Ctrl+Y** (or **Ctrl+Shift+Z**) | Undo / redo your last change on the map |
 
 Change them in **Settings → Keyboard Shortcuts**.
+
+### Undo
+
+**Ctrl+Z** takes back your own changes on the map shown, newest first (the last 50 per map); **Ctrl+Y** does them again. Click the map first: elsewhere the keys keep their usual meaning.
+
+- **Moving, resizing and turning** something goes back to where it was. Things moved together go back together.
+- **Layer changes**, **Bring Forward** / **Send Backward** and **Lock Scale/Rotate** are undone too.
+- **Something you added** (a shape, drawing, text, picture, token or pasted copy) is removed again.
+- **Something you deleted** comes back, with a token's own values (its bars and statuses). It comes back as a copy, though: it isn't in the turn order any more, and permissions you gave on it have to be given again.
+- What **someone else has changed or removed since** isn't forced back: that step is skipped, and you're told.
+- While **sketching**, Ctrl+Z takes back your last sketch.
+
+Only the map's elements: cards, properties, the turn order and settings aren't undone.
 
 ## Several battle maps (GM)
 
