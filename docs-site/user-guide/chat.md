@@ -52,3 +52,14 @@ The **magnifier** next to the box searches the chat: text the message **Contains
 ## Rolling without commands
 
 The **🎲 button** next to *Send* opens the dice roller, which builds the roll for you. See [Rolling dice](./rolling-dice.md).
+
+## Cleaning up the chat (GM)
+
+The GM and co-GMs can delete messages. The messages are deleted for everyone and from the saved history; this can't be undone.
+
+Click the **broom** next to *Send* to turn on **clear mode**: the broom turns red, a red bar appears above the box, and every message gets a **×**. Outside clear mode there's nothing to click by accident.
+
+- **One message:** click the **×** on it.
+- **The whole chat:** click **Clear all** in the bar, and confirm. This deletes every message, rolls and whispers included, and turns clear mode off.
+
+Click **Done** (or the broom again) to leave clear mode. Players don't see the broom.
