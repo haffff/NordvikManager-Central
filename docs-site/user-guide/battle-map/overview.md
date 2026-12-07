@@ -29,20 +29,49 @@ New games start with one battle map and one map, both called *Default*.
 |---|---|
 | **Select** | **Select** picks things up: click, or drag a box around several. **Drag** pans the map. |
 | **Layer** | Which [layer](./layers.md) you're working on. Only things on that layer can be selected. *Needs Edit on the map.* |
-| **Draw** | **Rectangle**, **Circle** and **Text**: click to place one, or drag to size it (a rectangle corner to corner, a circle from its centre, text by its height). **Paint** draws freehand. *Needs Edit on the map.* |
-| **Measure** | **Line**, **Radius** and **Cone** measure distances in the map's units. **Sketch** draws temporary marks (see below). Everyone can use these. |
+| **Draw** | **Area** marks out a zone, **Text** writes on the map, **Paint** draws freehand (see below). *Needs Edit on the map.* |
+| **Measure** | **Sketch** draws temporary marks, **Measure** measures distances in the map's units (see below). Everyone can use these. |
 | **Addon tools** | Tools added by addons: click the map to use them. |
 | **Align** | How things snap to the grid: by their **Corners**, their **Center**, or **None**. |
 
-While a tool is active, its options appear under it, with **Exit** to go back to selecting.
-- **Measure options:** **Visible to others** shows your measurement to everyone; **Don't disappear** keeps it after you let go; **Clean** removes the ones you kept.
-- **Sketch:** freehand marks anyone may draw, even without Edit on the map, e.g. to point out a route. They're shown to everyone but never saved: a reload, or joining later, starts without them. **Undo** and **Clean** remove your own; the GM can also clear everyone's.
+While a Draw or Measure tool is on, its options appear over the map, one per row, with **Exit** at the bottom. **Esc** or a **right-click** on the map also leaves the tool. Each tool remembers its options in your browser, so it starts the way you left it.
+
+### Draw tools
+
+While a Draw tool is on, the drawings on the layer you're working on can still be grabbed: press one to move it instead of drawing a new one. Hold **Alt** to draw over a drawing instead.
+
+**Area** marks out a zone: a room, a spell's reach, a trap.
+- **Shape:** **Rectangle** (drag corner to corner), **Circle** (drag out from its centre) or **Polygon** (click each corner; double-click or **Enter** closes it, **Backspace** takes the last corner back, **Esc** drops it). While you drag, its size is shown in the map's units.
+- **Type:** **Area** is see-through with a dashed outline; **Solid** is filled in.
+- **Visible to** (GM): **Everyone**, or **GM only** (the crossed-out eye). A GM-only area never reaches the players: the server doesn't send it to them at all, unlike a [GM-only layer](./layers.md#hiding-layers). On the GMs' map it's drawn faded. To show it later, right-click it and set **Permissions → Everyone → See**.
+- **Colour**, **Fill** (how see-through an Area is) and **Line** (outline width).
+
+**Text:** click the map and type right there; drag instead of clicking to make the letters as tall as the drag. Click elsewhere or press **Esc** when done. Nothing typed, nothing added.
+- **Font:** a choice of fonts nearly every computer has (classic serif, old book, plain, bold headline, typewriter, handwritten...), so every player sees the same one.
+- **Colour** and **Outline**.
+
+**Paint** draws freehand strokes that are saved on the map.
+- **Tool:** **Brush** paints; **Eraser** removes the paint strokes you drag over, whole strokes at a time, for everyone. It only touches paint on the layer you're working on, never tokens or other drawings.
+- **Colour** and **Width** (of the brush).
+
+### Measure tools
+
+**Measure** shows distances in the map's units (see [Map settings](./map-settings.md)) while you drag.
+- **Shape:** **Line**, **Radius** (a circle from where you pressed), **Cone** or **Square**.
+- **Angle** (cone): how wide it opens; 53° makes it as wide as it is long.
+- **Visible to others:** the others see your measurement as you drag.
+- **Keep on map:** measurements stay after you let go, until you **Clean** them. They're never saved: a reload clears them.
+- **Highlight tokens** (radius, cone, square): the tokens the area covers light up on your screen.
+
+**Sketch:** freehand marks anyone may draw, even without Edit on the map, e.g. to point out a route. They're never saved: a reload, or joining later, starts without them.
+- **Colour**, **Width** and **Visible to others**.
+- **Undo** and **Clean** remove your own; the game's owner can also **Clear everyone's**.
 
 Grid snapping while moving and resizing can be changed per browser in **Settings → Keyboard Shortcuts → Battle Map Grid Snapping**: always **Snap**, **Only while holding** a key, or **Never**.
 
 ## Adding things to the map
 
-- **Draw:** use the Draw tools above.
+- **Draw:** use the [Draw tools](#draw-tools) above.
 - **Images:** drop image files from your computer onto the map. They're uploaded to the game's [materials](../materials.md) and placed where you dropped them. You can also drag an image from the Materials window.
 - **Tokens:** see [Tokens](./tokens.md).
 
