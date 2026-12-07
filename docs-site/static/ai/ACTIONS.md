@@ -46,7 +46,7 @@ The paste checks the step types and refuses unknown ones, naming them. If the us
   - Write names exactly; a miss gives empty text. Tokens are filled in once: a value is never read as tokens again. There is no `%v:` or `%dto:`.
 - **Where a token's stats live:** on its card. Property steps take `Of`: empty (the entity in `ParentId`), `tokenCard` (the card of the token in `ParentId`), `map`, `game`. So a token's HP is `GetPropertyValue` with `ParentId: "%target.id%"`, `Of: "tokenCard"`, `PropertyName: "hp"`. Property names depend on the game's sheets: **ask the user** what they're called (`hp`, `HP`, `hit_points`…) instead of guessing.
 - **Conditions** (If): .NET `DataTable` expressions. `=`, `<>`, `<`, `>`, `<=`, `>=`, `AND`, `OR`, `NOT`, `+ - * / %`; text in single quotes: `'%ChatCommand%' = 'cast'`. Functions: only `IIF`, `LEN`, `ISNULL`, `SUBSTRING`, `TRIM`, `CONVERT`.
-- **Calculations:** one **RunScript** step (JavaScript), not long chains of steps. `vars` holds the variables; return an object and each of its fields becomes a variable. E.g. `"Script": "return { half: Math.floor(vars.damage / 2) };"`. Limits: 5 s, 200 `game` calls, 16 MB, no network, no files, no `eval`. Scripts can act through `game`: `find(what, options)`, `getProperty(id, name, fallback)`, `setProperty(id, name, value)`, `roll(formula)`, `chat(text, { title, to })`, `log`, `moveElement`, `deleteElement`, `spawnToken`, `showMarker`, `addElement`, `createCard`, `step(type, data)`. They run as the system and can't ask players. Docs: https://nordvikmanager.pl/addon-guide/actions/run-script
+- **Calculations:** one **RunScript** step (JavaScript), not long chains of steps. `vars` holds the variables; return an object and each of its fields becomes a variable. E.g. `"Script": "return { half: Math.floor(vars.damage / 2) };"`. Limits: 5 s, 200 `game` calls, 16 MB, no network, no files, no `eval`. Scripts can act through `game`: `find(what, options)`, `getProperty(id, name, fallback)`, `setProperty(id, name, value)`, `roll(formula)`, `chat(text, { title, to })`, `log`, `moveElement`, `updateElement`, `deleteElement`, `spawnToken`, `showMarker`, `addElement`, `createCard`, `step(type, data)`. They run as the system and can't ask players. Docs: https://nordvikmanager.pl/addon-guide/actions/run-script
 - **Blocks:** If's `Then` / `Else` and ForEach's `Do` hold their steps inline and share the action's variables (what they set is there after them). **Exit** in a block stops the whole action. **ExecuteAction** runs another action on a *copy* of the variables: use it only for an action several others share.
 
 ## 3. Patterns
@@ -374,6 +374,19 @@ Every step there is, with its arguments. Arguments are text and take tokens unle
 - `Y`: Where, in map pixels: the token's top-left corner, e.g. %position.y%.
 - `MapId`: The map. Empty: the map the player is looking at.
 - `Output` (variable name): Variable for the new token's id.
+
+**UpdateElement**: Changes an element (a token, shape, picture or text): position, rotation, size, colour, text, whether it shows, who may see it, its layer. Only the fields given change. For a plain move players see glide, use Move Element. Also fires Element Updated — an action on that hook that updates the same element will loop.
+
+- `ElementId`: GUID of the element (token, shape, text, ...) to change. E.g. %elementId% (right-click menu, map tool) or %target[0].id%.
+- `X`: New horizontal position (canvas 'left') in pixels.
+- `Y`: New vertical position (canvas 'top') in pixels.
+- `Angle`: Rotation, in degrees (e.g. 90).
+- `Scale`: Size factor: 1 as built, 2 twice as big, 0.5 half (above 0, at most 50).
+- `Color`: Fill colour, e.g. rgba(255,80,0,0.35); text: its colour.
+- `Text`: New text, for a text element.
+- `Visible`: true: shown on the map; false: hidden.
+- `IsPublic`: true: everyone may see it; false: only who has rights on it.
+- `Layer`: map (background), grid or token, or a layer number.
 
 ### Roll
 
