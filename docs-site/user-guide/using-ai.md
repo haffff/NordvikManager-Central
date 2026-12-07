@@ -121,7 +121,8 @@ Every tool works only as far as the player the AI acts as may: an AI playing a p
 | `get_game_overview` | The game, who it plays as, the other players, the maps and the map shown now. |
 | `read_chat`, `send_chat` | Reads the latest chat; says something, including `/w` whispers, `/gm` and the game's own commands. |
 | `roll` | Rolls dice in chat, for everyone or only for the GM. |
-| `list_elements`, `move_element` | The tokens and shapes on a map with their properties; moving one (needs Control on it). |
+| `list_elements`, `move_element` | The tokens and shapes on a map with their properties and layer; moving one (needs Control on it). |
+| `list_layers` | The map's layers, yours included, with whether each is visible, GM only or hidden. The AI doesn't make, rename, hide or remove layers: that stays in the map's layer menu. |
 | `get_properties`, `set_property` | Reads and changes the properties of a token, a card, a map or the game (changing needs Edit). |
 | `get_turn_order`, `end_turn` | The turn order, and ending the turn. |
 | `list_actions`, `run_action` | The game's [actions](/addon-guide/actions/overview), and running one. |
@@ -132,7 +133,7 @@ Every tool works only as far as the player the AI acts as may: an AI playing a p
 
 | Area | Tools | Does |
 |---|---|---|
-| Tokens | `create_token`, `update_element`, `delete_element` | Places a token from a card or a token file; changes a token or shape (position, rotation, size, visibility, layer, text); removes one. |
+| Tokens | `create_token`, `update_element`, `delete_element` | Places a token from a card or a token file; changes a token or shape (position, rotation, size, visibility, text, or its layer, your own layers included, by name); removes one. |
 | Token files | `save_token_file` | Writes a token file (bars, labels, status icons, quick-edit fields) and saves it as a material. It's checked against the token editor's rules first: a broken file is never saved, and the AI is told what to fix. An existing file is overwritten only when the AI is asked to, and only by its uploader or a GM. Open it in the [token editor](/addon-guide/tokens) to see it drawn and adjust it. |
 | Cards | `list_templates`, `create_card`, `update_card`, `delete_card`, `delete_property` | Makes cards from templates, with their values and an owner; renames them; deletes cards or properties. |
 | Maps | `create_map`, `update_map`, `create_battle_map`, `show_map` | Adds maps and sets their name and grid; shows a map to everyone. |
