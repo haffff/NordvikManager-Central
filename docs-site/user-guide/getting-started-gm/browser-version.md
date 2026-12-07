@@ -29,6 +29,7 @@ While a game runs, keep the tab open. Closing or reloading it disconnects every 
 | Upload limits | Yours to set | 500 MB per game for GMs, 100 MB per player |
 | An upload cut off midway | Continues where it stopped | Starts over |
 | Updates | The program updates itself | The page is always the latest |
+| [AI](../using-ai.md): the `/ai` assistant, connecting your own AI app | Yes | No |
 
 ## What to expect
 
@@ -43,6 +44,7 @@ When you start the browser version it shows the first six of these, until you ch
 - **Interrupted uploads start over.** If the host's tab closes or reloads while a file is uploading (yours or a player's), it has to be uploaded again from the start. The local server continues an interrupted upload where it stopped.
 - **Log in again after a reload.** The host keeps your login only while its tab is open. After a reload, log in and you're back in the game you were in, on the same session: your players reconnect by themselves.
 - **Addons come from Central's registry.** You can browse and install the addons Central lists, downloaded through Central; another registry can't be set. An addon you have as a file still installs from the file.
+- **No AI in the game.** The in-game AI assistant (`/ai`) and connecting players' own AI apps (Claude, Copilot, Cursor) need the local server: its owner sets the AI provider and key there, and it takes the AI apps' connections. See [Using AI in your game](../using-ai.md).
 
 ## Features of the local server
 
@@ -50,6 +52,7 @@ When you start the browser version it shows the first six of these, until you ch
 - **Files from your computer.** Link files and whole folders on your disk (music, map packs) into a game without uploading them.
 - **Your own settings.** Upload limits, the addon registry, and which outside sites cards and addons may use.
 - **Updates.** The program updates itself when a new version is out.
+- **AI.** The `/ai` assistant with your AI provider, and players connecting their own AI apps. See [Using AI in your game](../using-ai.md).
 
 ## Keeping your games safe
 

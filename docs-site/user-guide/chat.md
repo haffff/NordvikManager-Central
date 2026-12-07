@@ -25,10 +25,14 @@ Messages starting with `/` are commands. Type `/help` for the list.
 | `/gr` | Rolls so that only you and the GM (and [co-GMs](./permissions.md#co-gms-edit-on-the-game)) see the result. | `/gr 1d20+5` |
 | `/w` | Whispers to a player. The GM sees it too. | `/w Alice meet me at the inn` |
 | `/gm` | A message only the GM (and co-GMs) sees. | `/gm can I search the room?` |
+| `/ai` | Asks the game's AI assistant. Only you and the GMs see the question and the answer. See [Using AI in your game](./using-ai.md#the-ai-assistant-ai). | `/ai who's next?` |
+| `/ai!` | Asks the AI assistant, and everyone sees the question and the answer. | `/ai! describe the tavern` |
 | `/help` | Lists the commands. Only you see the answer. | `/help` |
 | `/c` | Runs a client command (for addon makers), with suggestions as you type. | `/c Chat.SendMessage` |
 
 Addons can add their own commands.
+
+Messages sent by an AI (the AI assistant, someone's connected AI app, or an [AI player](./using-ai.md#ai-players)) carry an **AI** badge.
 
 ## Whispers
 
