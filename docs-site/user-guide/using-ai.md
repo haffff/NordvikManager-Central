@@ -78,6 +78,8 @@ Players see in **Settings → Player → AI** whether `/ai` works in the game an
 
 You can connect an AI app that supports MCP to the game: Claude Code, Claude Desktop, Copilot in VS Code, or Cursor. It then plays as you, or as an AI player you may drive. It uses your own subscription or key, and nothing goes through the server's owner's account.
 
+**First, the server's owner allows it.** Connecting AI apps is off on a server until its owner turns on **Allow connecting AI apps** in **Application Settings → Server → MCP**. There they can also allow it for GMs only (**Only GMs may connect AI apps**). Turning it off stops every connection already made; they work again once it's back on. The game also needs **Enable LLMs** on (see [Turning AI on in a game](#turning-ai-on-in-a-game-gms)).
+
 1. In the game, open **Settings → Player → AI** (GMs also find it in **Settings → Game → AI**).
 2. Choose who it acts as: **you**, or an AI player you may drive.
 3. Give the connection a name (for example *Claude on my laptop*) and choose how long it works, then **Make connection**.
