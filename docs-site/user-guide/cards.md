@@ -47,8 +47,11 @@ A card's page runs with the rights of whoever opens it, so a page someone else w
 
 **Edit** on a selected card opens its settings.
 
-- **General:** **Card name**, **Character name**, and **Player owner** (the player it belongs to). **Template** shows the template the card is made from ("(not found)" when that template isn't in this game, e.g. a card imported from another game) and lets you pick another: **Use this template** gives the card that template's page and default token, and the card keeps its values.
-- **Token Settings:** the card's token: **Token Image**, **Token Size** (in grid squares) and **Token** (the token definition). **Update from template** takes the card's files and default token from its template again, e.g. after the addon was updated.
+- **General:** **Card name**, **Character name**, and **Player owner** (the player it belongs to).
+- **Template:** the template the card is made from. Both settings here act at once (there's no Save):
+  - **Template** shows the card's template and lets you pick another. **Use this template** switches the card to it: the card gets that template's page, scripts and default token, keeps its own values, and is linked to the new template. When the card's template isn't in this game (e.g. a card imported from another game), the tab says so and the list shows "(not found)": pick the one it should use.
+  - **Update from template** copies the card's current template onto it again (its page, scripts and default token), e.g. after the template or its addon was updated. The card keeps its values.
+- **Token:** the card's token: **Token Image**, **Token Size** (in grid squares) and **Token** (the token definition).
 - **Permissions:** who may see, use and edit the card. See [Permissions](./permissions.md).
 - **Properties:** the raw values stored on the card, mostly useful with addons.
 
