@@ -229,6 +229,7 @@ Every step there is, with its arguments. Arguments are text and take tokens unle
 - `Owner`: Player to grant Edit permission on the new card. Pick one, or type an ID / %variable%. Leave empty to skip.
 - `Output` (variable name): Name of the variable where the new card's id will be stored.
 - `IsTemplate` (true/false): If true, the new card is created as a reusable Template (IsTemplate=true) instead of a regular Instance — e.g. for an addon that imports/generates a new card blueprint at runtime. Defaults to false (a normal instance).
+- `Key`: Key for the new card, e.g. "myaddon_goblin" for a template an addon makes at runtime: cards made from a template remember its key, so they find it again in another game or after it is re-created. If the key is taken in this game, "_2", "_3", ... is added. Only actions that may edit the game set it. Leave empty for none.
 - `Folder`: Folder of the Cards panel (or Templates, for a template) to put the new card in, e.g. "Lore/Trilium". Folders are found by name, ignoring case, and made where missing. Leave empty for the top level.
 
 **DeleteCard**: Permanently deletes a card and its properties.
