@@ -26,7 +26,7 @@ Read fields inside `Data` with a path, e.g. `%Data.id%` or `%Data.name%`.
 | 4 | Player Leave | A player disconnects | `Data`, `Player` |
 | 5 | Player Load | A player's board has finished loading | `Player` |
 | 6 | Element Added | An element is placed on a map | `Data`, `Player` |
-| 7 | Element Updated | An element changes (including moves) | `Data`, `Player` |
+| 7 | Element Updated | An element changes (including moves and *UpdateElement*) | `Data`, `Player` |
 | 8 | Element Moved | An element is dragged, or moved by *MoveElement* | `Data`, `Player` |
 | 9 | Element Removed | An element is deleted | `Data`, `Player` |
 | 10 | Property Added | A property is added to anything | `Data`, `Player` |

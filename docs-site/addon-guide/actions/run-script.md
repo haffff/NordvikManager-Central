@@ -78,6 +78,7 @@ they couldn't. Check with *RequirePermission* before the script when that matter
 | `game.chat(text, { title, to })` | *SendChat* with the Text template; `to` whispers to a player | — |
 | `game.log(message)` | *Log* | — |
 | `game.moveElement(id, x, y)` / `game.deleteElement(id)` | *MoveElement* / *DeleteElement* | — |
+| `game.updateElement(id, { x, y, angle, scale, color, text, visible, isPublic, layer })` | *UpdateElement*: only the fields given change | — |
 | `game.spawnToken({ cardId, x, y, mapId })` | *SpawnToken* | The new token's id |
 | `game.showMarker({ shape, at, toward, radius, width, height, angle, color, duration })` | *ShowMarker* | The marker's id |
 | `game.addElement({ shape, at, toward, radius, width, height, angle, color, text })` | *AddElement* | The new element's id |

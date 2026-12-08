@@ -249,6 +249,7 @@ Players see the change right away. A `MapId` left empty means the map the player
 | **AddElement** | Adds a shape to a map, saved like one drawn by hand | `Shape`, `At`, `Toward`, `Radius`, `Width`, `Height`, `Angle`, `Color`, `Text`, `Layer`, `MapId`, `Output` (the element's id) |
 | **ShowMarker** | Shows a shape on a map for a while, to everyone; never saved | `Shape`, `At`, `Toward`, `Radius`, `Width`, `Height`, `Angle`, `Color`, `Text`, `Duration`, `UntilActionEnds`, `MapId`, `Output` |
 | **MoveElement** | Moves an element (e.g. a token); players see it glide like a drag | `ElementId`, `X`, `Y` |
+| **UpdateElement** | Changes an element: only the fields given | `ElementId`, `X`, `Y`, `Angle`, `Scale`, `Color`, `Text`, `Visible`, `IsPublic`, `Layer` |
 | **DeleteElement** | Removes an element from its map | `ElementId` |
 | **ChangeMap** | Switches a battle map view to another map, for everyone | `MapId`, `BattleMapId` |
 
@@ -266,6 +267,11 @@ Players see the change right away. A `MapId` left empty means the map the player
   ends, e.g. while the GM decides on a *RequestUserInput*.
 - *MoveElement* fires the **Element Moved** and **Element Updated** hooks. See the
   [loop warning](./hooks.md#element-moved).
+- **UpdateElement** changes only the fields you give; the rest stay as they are. `Angle` is in degrees,
+  `Scale` a size factor (`1` as built, `2` twice as big; above 0, at most 50), `Color` the fill
+  (a text's colour), `Text` a text element's text. `Visible` (`true`: shown) and `IsPublic`
+  (`true`: everyone may see it) take `true` or `false`. `Layer` is `map`, `grid`, `token` or a layer
+  number. It fires **Element Updated**; for a move players see glide, use *MoveElement*.
 - *ChangeMap*: leave `BattleMapId` empty to use the view the player is looking at (or the game's only
   one). Otherwise pass the view's id, e.g. `%Data.id%` from a **Map Changed** hook.
 
@@ -386,6 +392,12 @@ and in `myaddon/teleport`, move the clicked token:
 
 ```json
 { "Type": "MoveElement", "Data": { "ElementId": "%elementId%", "X": "0", "Y": "0" } }
+```
+
+Or, from a token's right-click menu, turn the token a quarter and hide it from the map:
+
+```json
+{ "Type": "UpdateElement", "Data": { "ElementId": "%elementId%", "Angle": "90", "Visible": "false" } }
 ```
 
 ## Audio
