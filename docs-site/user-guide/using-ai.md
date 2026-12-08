@@ -126,8 +126,18 @@ Every tool works only as far as the player the AI acts as may: an AI playing a p
 | `get_properties`, `set_property` | Reads and changes the properties of a token, a card, a map or the game (changing needs Edit). |
 | `get_turn_order`, `end_turn` | The turn order, and ending the turn. |
 | `list_actions`, `run_action` | The game's [actions](/addon-guide/actions/overview), and running one. |
-| `list_materials`, `read_material` | The game's [materials](./materials.md) the player may see (their own, or all of them for a GM), and the text of one: token files, card pages, data. Pictures and sounds can't be read. |
+| `list_materials`, `read_material` | The game's [materials](./materials.md) the player may see (their own, or all of them for a GM), each with the folder it's in, and the text of one: token files, card pages, data. Pictures and sounds can't be read. |
+| `list_cards` | The cards the player may see, with their folder and template. |
 | `get_token_format` | How [token files](/addon-guide/tokens) work, with the full schema they're checked against. |
+
+**Running the session** (who runs the game: the GM and co-GMs)
+
+| Tool | Does |
+|---|---|
+| `list_playlists`, `control_playlist` | The playlists and soundboards with their tracks and folders; plays, pauses, stops and skips a playlist for everyone. |
+| `play_sound`, `stop_sound` | Plays a sound from a soundboard for everyone; stops one, or all. |
+| `get_permissions`, `set_permissions` | Who sees, moves and edits a card, token, map or layout; changes it for everyone or for one player. |
+| `read_event_log` | The game's event log: what actions ran and why some failed, what addons and AIs did. |
 
 **Building the game** (only while the game has **Allow changing the game** on; mostly GMs: each needs the same rights as doing it by hand)
 
@@ -136,11 +146,15 @@ Every tool works only as far as the player the AI acts as may: an AI playing a p
 | Tokens | `create_token`, `update_element`, `delete_element` | Places a token from a card or a token file; changes a token or shape (position, rotation, size, visibility, text, or its layer, your own layers included, by name); removes one. |
 | Token files | `save_token_file` | Writes a token file (bars, labels, status icons, quick-edit fields) and saves it as a material. It's checked against the token editor's rules first: a broken file is never saved, and the AI is told what to fix. An existing file is overwritten only when the AI is asked to, and only by its uploader or a GM. Open it in the [token editor](/addon-guide/tokens) to see it drawn and adjust it. |
 | Cards | `list_templates`, `create_card`, `update_card`, `delete_card`, `delete_property` | Makes cards from templates, with their values and an owner; renames them; deletes cards or properties. |
+| Templates | `create_template`, `update_template`, `delete_template`, `apply_template` | Makes templates with their starting values and page; switches a card to another template or updates it from its own, as the card's *Template* tab does. |
+| Folders | `create_folder`, `move_to_folder`, `update_folder`, `delete_folder` | Organises any panel's folders (cards, templates, materials, maps, playlists...): makes, renames and moves them, files things in them, removes empty ones. |
+| Materials | `write_material`, `delete_material` | Writes text materials: notes and handouts, data, a card's page, or a stylesheet; deletes materials. |
+| Drawing | `draw_shape` | Draws areas (rectangle, circle, polygon) and text on a map, as the *Tools* panel does, for everyone or hidden from players. Grouping stays in the map. |
 | Maps | `create_map`, `update_map`, `create_battle_map`, `show_map` | Adds maps and sets their name and grid; shows a map to everyone. |
 | Turn order | `add_to_turn_order`, `set_initiative`, `sort_turn_order`, `remove_from_turn_order`, `reset_turn_order` | Builds and sorts the order, with hidden entries for the GM; clears it after the fight. |
 | Layouts | `list_layouts`, `create_layout`, `apply_layout`, `set_default_layout`, `delete_layout` | Makes a layout from a description (or the *combat*, *exploration* and *roleplay* presets), switches everyone to it, makes it the game's default or one player's own (`set_default_layout` with `playerId`). |
 | Actions | `create_action`, `update_action`, `enable_action`, `delete_action` | Writes and changes [actions](/addon-guide/actions/overview), following [the guide for AI assistants](pathname:///ai/ACTIONS.md). A new action is added switched off, for the GM to check. |
-| Settings | `update_game_settings` | The game's name, description, picture, distances, character sheets and layout rules. Never the password or script rights. |
+| Settings | `update_game_settings` | The game's name, description, picture, distances, character sheets, layout rules and [stylesheets](./custom-styling.md). Never the password or script rights. |
 
 **Deleting asks first.** The tools that delete or clear something are marked as such, so apps like Claude ask you before running them. The AI assistant asks in chat before deleting unless you clearly asked it to.
 
