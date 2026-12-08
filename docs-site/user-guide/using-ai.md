@@ -128,7 +128,7 @@ Every tool works only as far as the player the AI acts as may: an AI playing a p
 | `list_actions`, `run_action` | The game's [actions](/addon-guide/actions/overview), and running one. |
 | `list_materials`, `read_material` | The game's [materials](./materials.md) the player may see (their own, or all of them for a GM), each with the folder it's in, and the text of one: token files, card pages, data. Pictures and sounds can't be read. |
 | `list_cards` | The cards the player may see, with their folder and template. |
-| `get_token_format` | How [token files](/addon-guide/tokens) work, with the full schema they're checked against. |
+| `get_guide` | How-tos the AI reads when it needs them: [token files](/addon-guide/tokens) with the full schema they're checked against, restyling the game, layout specs, drawing. |
 
 **Running the session** (who runs the game: the GM and co-GMs)
 
@@ -147,7 +147,7 @@ Every tool works only as far as the player the AI acts as may: an AI playing a p
 | Token files | `save_token_file` | Writes a token file (bars, labels, status icons, quick-edit fields) and saves it as a material. It's checked against the token editor's rules first: a broken file is never saved, and the AI is told what to fix. An existing file is overwritten only when the AI is asked to, and only by its uploader or a GM. Open it in the [token editor](/addon-guide/tokens) to see it drawn and adjust it. |
 | Cards | `list_templates`, `create_card`, `update_card`, `delete_card`, `delete_property` | Makes cards from templates, with their values and an owner; renames them; deletes cards or properties. |
 | Templates | `create_template`, `update_template`, `delete_template`, `apply_template` | Makes templates with their starting values and page; switches a card to another template or updates it from its own, as the card's *Template* tab does. |
-| Folders | `create_folder`, `move_to_folder`, `update_folder`, `delete_folder` | Organises any panel's folders (cards, templates, materials, maps, playlists...): makes, renames and moves them, files things in them, removes empty ones. |
+| Folders | `folders` | Organises any panel's folders (cards, templates, materials, maps, playlists...): makes, renames and moves them, files things in them, removes empty ones. |
 | Materials | `write_material`, `delete_material` | Writes text materials: notes and handouts, data, a card's page, or a stylesheet; deletes materials. |
 | Drawing | `draw_shape` | Draws areas (rectangle, circle, polygon) and text on a map, as the *Tools* panel does, for everyone or hidden from players. Grouping stays in the map. |
 | Maps | `create_map`, `update_map`, `create_battle_map`, `show_map` | Adds maps and sets their name and grid; shows a map to everyone. |
