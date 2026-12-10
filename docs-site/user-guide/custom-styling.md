@@ -15,6 +15,12 @@ Upload a `.css` file in *Materials*, then add it in one of the lists above. Chan
 for everyone connected; there's no need to reload. If a stylesheet breaks the UI, open the game with
 `?nostyles` added to the address (e.g. `https://…/?game=…&nostyles`) to turn all custom styling off.
 
+:::tip Ask your AI
+With an AI connected to the game ([Using AI](./using-ai.md)) and *Allow changing the game* on, a GM can ask for it:
+*"Make the game dark purple with a gold accent."* The AI writes the stylesheet as a material and adds it to the
+game's list. Remove it there to go back.
+:::
+
 ## What a stylesheet can load
 
 A GM's CSS runs on every player's computer, so any declaration that loads something from outside the game is
