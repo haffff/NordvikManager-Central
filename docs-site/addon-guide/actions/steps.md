@@ -205,7 +205,7 @@ players' cards). Check permissions with *RequirePermission* when that matters.
 
 ### Areas
 
-*Find*, *ShowMarker*, *AddElement* and *RequestPoint* describe an area the same way, so an area shown on
+*Find*, *ShowMarker*, *Element* `Add` and *RequestPoint* describe an area the same way, so an area shown on
 the map and the tokens found in it always match:
 
 | Argument | circle | rect | line | cone |
@@ -231,13 +231,9 @@ the map and the tokens found in it always match:
 
 | Step | What it does | Arguments |
 |---|---|---|
-| **CreateCard** | Creates a card from a template and stores its id. `Folder` (e.g. `Lore/Trilium`) puts it in that folder of the Cards panel (Templates, for a template), made if missing. `Key` gives the card a key (for a template made at runtime: cards made from it remember the key and find the template again in another game); if it's taken in the game, `_2`, `_3`, ... is added | `Name`, `TemplateId`, `Owner`, `IsTemplate`, `Key`, `Folder`, `Output` |
-| **DeleteCard** | Permanently deletes a card and its properties | `CardId` |
+| **Card** | `Create`s a card from a template and stores its id, or `Delete`s a card and its properties. `Folder` (e.g. `Lore/Trilium`) puts a new card in that folder of the Cards panel (Templates, for a template), made if missing. `Key` gives it a key (for a template made at runtime: cards made from it remember the key and find the template again in another game); if it's taken in the game, `_2`, `_3`, ... is added | `Operation`, `Name`, `TemplateId`, `Owner`, `IsTemplate`, `Key`, `Folder`, `Output`; `CardId` (Delete) |
 | **GetConnectedPlayers** | Stores the list of connected players | `Value` (variable name) |
-| **SetResource** | Creates or overwrites a text resource by key | `Key`, `Name`, `Content`, `MimeType`, `FolderId`, `OutputVariable` |
-| **ReadResource** | Reads a text resource | `Key` or `ResourceId`, `OutputVariable` |
-| **UpdateResource** | Overwrites a text resource (creates it if missing) | `Key` or `ResourceId`, `Content`, `MimeType` |
-| **DeleteResource** | Deletes a resource | `Key` or `ResourceId` |
+| **Material** | Text materials by key: `Save` creates or overwrites one, `Update` overwrites one's text (creating it if missing), `Read` reads one into a variable, `Delete` deletes one | `Operation`, `Key` (or `ResourceId` for Update, Read, Delete), `Name`, `Content`, `MimeType`, `FolderId`, `OutputVariable` (Save: the id; Read: the text) |
 | **Duplicate** | Copies a map (with everything on it), card, template, custom view, playlist or soundboard and stores the copy's id. The copy goes right after the original, or into `Folder` | `Kind`, `Id`, `Name`, `Folder`, `Output` |
 | **ImportJson** | Imports a map, card, playlist or soundboard from a file made with **Export JSON** that's in the game, e.g. one your addon ships (by its key). Only files uploaded by the GM or an addon are imported. `MissingOutput` gets the names of files the game doesn't have | `Resource`, `Kind`, `Name`, `Folder`, `Output`, `MissingOutput` |
 
@@ -250,17 +246,14 @@ Players see the change right away. A `MapId` left empty means the map the player
 | Step | What it does | Arguments |
 |---|---|---|
 | **SpawnToken** | Places a token of a card, or a plain token, on a map | `CardId` or `Token` + `Image`, `X`, `Y`, `MapId`, `Output` (the token's id) |
-| **AddElement** | Adds a shape to a map, saved like one drawn by hand | `Shape`, `At`, `Toward`, `Radius`, `Width`, `Height`, `Angle`, `Color`, `Text`, `Layer`, `MapId`, `Output` (the element's id) |
+| **Element** | `Add`s a shape to a map, saved like one drawn by hand; `Update`s an element (only the fields given); `Move`s one, which players see glide like a drag; or `Delete`s one | `Operation`; Add: `Shape`, `At`, `Toward`, `Radius`, `Width`, `Height`, `Angle`, `Color`, `Text`, `Layer`, `MapId`, `Output` (the element's id); Update: `ElementId`, `X`, `Y`, `Rotation`, `Scale`, `Color`, `Text`, `Visible`, `IsPublic`, `Layer`; Move: `ElementId`, `X`, `Y`; Delete: `ElementId` |
 | **ShowMarker** | Shows a shape on a map for a while, to everyone; never saved | `Shape`, `At`, `Toward`, `Radius`, `Width`, `Height`, `Angle`, `Color`, `Text`, `Duration`, `UntilActionEnds`, `MapId`, `Output` |
-| **MoveElement** | Moves an element (e.g. a token); players see it glide like a drag | `ElementId`, `X`, `Y` |
-| **UpdateElement** | Changes an element: only the fields given | `ElementId`, `X`, `Y`, `Angle`, `Scale`, `Color`, `Text`, `Visible`, `IsPublic`, `Layer` |
-| **DeleteElement** | Removes an element from its map | `ElementId` |
 | **Map** | `Create`s a map (from an image as its background, if you like), `Update`s its name, size or grid (only the fields given), `Delete`s it, or `Show`s it in a battle map view, for everyone | `Operation`, `MapId`, `Name`, `ImageId`, `Width`, `Height`, `GridSize`, `GridVisible`, `GridColor`, `Folder`, `BattleMapId`, `Output` |
 | **BattleMapView** | `Create`s, `Rename`s or `Delete`s a battle map view: a Battlemap panel in layouts, showing one map at a time | `Operation`, `BattleMapId`, `Name`, `MapId`, `Output` |
 
-- *AddElement* and *ShowMarker* take an [area](#areas) (or `text`): `At` is a point or a token, e.g.
+- *Element* `Add` and *ShowMarker* take an [area](#areas) (or `text`): `At` is a point or a token, e.g.
   `%point%`, the centre of a circle, rect or text, where a line or cone starts. *SpawnToken* and
-  *MoveElement* take `X` / `Y`, map pixels of the **top-left corner**, written with a dot for decimals:
+  *Element* `Move` / `Update` take `X` / `Y`, map pixels of the **top-left corner**, written with a dot for decimals:
   `12.5`.
 - Sizes (`Radius`, `Width`, `Height`) are in **squares** of the map's grid: a 20 ft Fireball on a 5 ft
   grid is `Radius` = `4`.
@@ -270,13 +263,14 @@ Players see the change right away. A `MapId` left empty means the map the player
   `basics_token_generic.json`) and a picture in `Image`.
 - **ShowMarker** stays for `Duration` seconds (default 10), or with `UntilActionEnds` until the action
   ends, e.g. while the GM decides on a *RequestUserInput*.
-- *MoveElement* fires the **Element Moved** and **Element Updated** hooks. See the
+- *Element* `Move` fires the **Element Moved** and **Element Updated** hooks. See the
   [loop warning](./hooks.md#element-moved).
-- **UpdateElement** changes only the fields you give; the rest stay as they are. `Angle` is in degrees,
+- **Element** `Update` changes only the fields you give; the rest stay as they are. `Rotation` is in degrees,
   `Scale` a size factor (`1` as built, `2` twice as big; above 0, at most 50), `Color` the fill
   (a text's colour), `Text` a text element's text. `Visible` (`true`: shown) and `IsPublic`
   (`true`: everyone may see it) take `true` or `false`. `Layer` is `map`, `grid`, `token` or a layer
-  number. It fires **Element Updated**; for a move players see glide, use *MoveElement*.
+  number. It fires **Element Updated**; for a move players see glide, use `Move`. (`Angle` is a cone's
+  spread, for `Add`.)
 - **Map** `Create` with an `ImageId` (an image material, e.g. `%resourceId%` from the Materials panel's
   [right-click menu](#menu-locations)) makes the image the map's background, and the map takes the image's
   size. Give `Width` or `Height` to scale it: the other follows the image's proportions. Sizes are map
@@ -436,13 +430,13 @@ Example: a *Teleport* tool. Add it from a game-start hook:
 and in `myaddon/teleport`, move the clicked token:
 
 ```json
-{ "Type": "MoveElement", "Data": { "ElementId": "%elementId%", "X": "0", "Y": "0" } }
+{ "Type": "Element", "Data": { "Operation": "Move", "ElementId": "%elementId%", "X": "0", "Y": "0" } }
 ```
 
 Or, from a token's right-click menu, turn the token a quarter and hide it from the map:
 
 ```json
-{ "Type": "UpdateElement", "Data": { "ElementId": "%elementId%", "Angle": "90", "Visible": "false" } }
+{ "Type": "Element", "Data": { "Operation": "Update", "ElementId": "%elementId%", "Rotation": "90", "Visible": "false" } }
 ```
 
 ## Audio
@@ -450,24 +444,26 @@ Or, from a token's right-click menu, turn the token a quarter and hide it from t
 | Step | What it does | Arguments |
 |---|---|---|
 | **PlaySound** / **StopSound** | Plays or stops a soundboard sound for one player or everyone | `ResourceId`, `Player` |
-| **PlayPlaylist** / **PausePlaylist** / **StopPlaylist** | Controls a music playlist for everyone | `PlaylistId` |
+| **Playlist** | `Play`s (or resumes), `Pause`s or `Stop`s a music playlist for everyone, or moves a playing one to its `Next` or `Previous` track | `Operation`, `PlaylistId` |
 
 ## Turn order
 
 Each map has its own turn order. Leave `MapId` empty for the map the player is looking at (or the game's only battle map view's). The steps act as the system, then tell everyone and fire **Turn Changed** like a player's change would.
 
-| Step | What it does | Arguments |
-|---|---|---|
-| **AddToTurnOrder** | Adds a token (by `ElementId`) or a free entry (by `Name`). The first entry starts round 1. | `MapId`, `ElementId`, `Name`, `Initiative`, `Hidden`, `Output` (the new entry's id) |
-| **RemoveFromTurnOrder** | Removes an entry, or a token's entry. If it was its turn, the turn passes on. | `MapId`, `EntryId` or `ElementId` |
-| **SetInitiative** | Sets (or, when empty, clears) an initiative, and can sort right after | `MapId`, `EntryId` or `ElementId`, `Initiative`, `Sort` |
-| **NextTurn** / **PreviousTurn** | Passes the turn on or back. After the last entry the next round starts; back from the first goes to the previous round, never below 1. | `MapId` |
-| **SortTurnOrder** | Highest initiative first; ties keep their place, entries without one go last | `MapId` |
-| **ResetTurnOrder** | Round 1 with the first entry, or (`Clear`) removes every entry | `MapId`, `Clear` |
-| **GetTurnOrder** | Reads the whole turn order, hidden entries too | `MapId`, `Output` |
+One step, **TurnOrder**, with an `Operation`:
 
-*GetTurnOrder* stores `{ MapId, Round, CurrentEntryId, Entries: [{ Id, Name, Initiative, ElementId, Hidden }] }`.
-For example, roll initiative for a token with **RollDice**, then **SetInitiative** with `Sort` = `true`.
+| `Operation` | What it does | Arguments |
+|---|---|---|
+| `Add` | Adds a token (by `ElementId`) or a free entry (by `Name`). The first entry starts round 1. | `MapId`, `ElementId`, `Name`, `Initiative`, `Hidden`, `Output` (the new entry's id) |
+| `Remove` | Removes an entry, or a token's entry. If it was its turn, the turn passes on. | `MapId`, `EntryId` or `ElementId` |
+| `Initiative` | Sets (or, when empty, clears) an initiative, and can sort right after | `MapId`, `EntryId` or `ElementId`, `Initiative`, `Sort` |
+| `Next` / `Previous` | Passes the turn on or back. After the last entry the next round starts; back from the first goes to the previous round, never below 1. | `MapId` |
+| `Sort` | Highest initiative first; ties keep their place, entries without one go last | `MapId` |
+| `Reset` | Round 1 with the first entry, or (`Clear`) removes every entry | `MapId`, `Clear` |
+| `Get` | Reads the whole turn order, hidden entries too | `MapId`, `Result` |
+
+`Get` stores `{ MapId, Round, CurrentEntryId, Entries: [{ Id, Name, Initiative, ElementId, Hidden }] }` in `Result`.
+For example, roll initiative for a token with **RollDice**, then **TurnOrder** `Initiative` with `Sort` = `true`.
 
 ## Network and security
 
@@ -551,6 +547,13 @@ the new step. The action editor shows them in their new form, and saving the act
 | Old step | Now |
 |---|---|
 | **ChangeMap** | **Map** with `Operation` `Show` (same `MapId`, `BattleMapId`) |
+| **AddElement** / **UpdateElement** / **MoveElement** / **DeleteElement** | **Element** with `Operation` `Add` / `Update` / `Move` / `Delete`. *UpdateElement*'s `Angle` (a rotation) is `Rotation`; the rest keep their names |
+| **CreateCard** / **DeleteCard** | **Card** with `Operation` `Create` / `Delete` |
+| **AddToTurnOrder** / **RemoveFromTurnOrder** / **SetInitiative** | **TurnOrder** with `Operation` `Add` / `Remove` / `Initiative` |
+| **NextTurn** / **PreviousTurn** / **SortTurnOrder** / **ResetTurnOrder** | **TurnOrder** with `Operation` `Next` / `Previous` / `Sort` / `Reset` |
+| **GetTurnOrder** | **TurnOrder** with `Operation` `Get`; its `Output` is `Result` |
+| **PlayPlaylist** / **PausePlaylist** / **StopPlaylist** | **Playlist** with `Operation` `Play` / `Pause` / `Stop` |
+| **SetResource** / **UpdateResource** / **ReadResource** / **DeleteResource** | **Material** with `Operation` `Save` / `Update` / `Read` / `Delete` |
 
 ## Removed steps
 

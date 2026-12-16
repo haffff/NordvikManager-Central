@@ -165,7 +165,7 @@ are: `%q:card[Mr. Smith].hp%`, `%q:card[Roll20 Sheet (internal)].id%`. A name ca
 addon's JSON file nothing needs escaping:
 
 ```json
-{ "Type": "CreateCard", "Data": { "TemplateId": "%q:card[5E Monster Template].id%" } }
+{ "Type": "Card", "Data": { "Operation": "Create", "TemplateId": "%q:card[5E Monster Template].id%" } }
 ```
 
 **The property** after the dot is:

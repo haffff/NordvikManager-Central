@@ -26,8 +26,8 @@ Read fields inside `Data` with a path, e.g. `%Data.id%` or `%Data.name%`.
 | 4 | Player Leave | A player disconnects | `Data`, `Player` |
 | 5 | Player Load | A player's board has finished loading | `Player` |
 | 6 | Element Added | An element is placed on a map | `Data`, `Player` |
-| 7 | Element Updated | An element changes (including moves and *UpdateElement*) | `Data`, `Player` |
-| 8 | Element Moved | An element is dragged, or moved by *MoveElement* | `Data`, `Player` |
+| 7 | Element Updated | An element changes (including moves and *Element* `Update`) | `Data`, `Player` |
+| 8 | Element Moved | An element is dragged, or moved by *Element* `Move` | `Data`, `Player` |
 | 9 | Element Removed | An element is deleted | `Data`, `Player` |
 | 10 | Property Added | A property is added to anything | `Data`, `Player` |
 | 11 | Property Updated | A property value changes | `Data`, `Player` |
@@ -82,7 +82,7 @@ Fires when **Next**, **Previous**, jumping to an entry, *End my turn*, a reset, 
 | `currentEntryId` | whose turn it is, empty when that entry is hidden from players |
 | `elementId` | the current token, empty for a free or hidden entry |
 
-To start a token's turn, e.g. tick down a status: read `%Data.elementId%`, and use **GetTurnOrder** for the rest.
+To start a token's turn, e.g. tick down a status: read `%Data.elementId%`, and use **TurnOrder** `Get` for the rest.
 
 ## Game Updated
 
