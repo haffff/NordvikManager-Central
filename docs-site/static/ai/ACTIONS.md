@@ -43,6 +43,7 @@ The paste checks the step types and refuses unknown ones, naming them. If the us
 - **Tokens, two forms only:**
   - `%name%` / `%name.path[0].x%`: a variable, or a value inside it. Lists and objects come out as JSON; text holding JSON is read as JSON.
   - `%q:type[name].prop%`: a property of the entity with that name. Type: `card`, `map`, `player`, `game`, `action`, `resource`. E.g. `%q:card[Goblin].hp%`. By id: `%q:{var}.prop%`, `%q:{var.field}.prop%`, `%q:<guid>.prop%`. `.id` and `.name` give the entity's own; only cards, maps, elements and the game have other properties.
+  - `%%` is a percent sign: `%%hp%%` gives the text `%hp%` (e.g. a token's own `%hp%` in a fabric object). A lone `%` stays as it is.
   - Write names exactly; a miss gives empty text. Tokens are filled in once: a value is never read as tokens again. There is no `%v:` or `%dto:`.
 - **Where a token's stats live:** on its card. Property steps take `Of`: empty (the entity in `ParentId`), `tokenCard` (the card of the token in `ParentId`), `map`, `game`. So a token's HP is `GetPropertyValue` with `ParentId: "%target.id%"`, `Of: "tokenCard"`, `PropertyName: "hp"`. Property names depend on the game's sheets: **ask the user** what they're called (`hp`, `HP`, `hit_points`…) instead of guessing.
 - **Conditions** (If): .NET `DataTable` expressions. `=`, `<>`, `<`, `>`, `<=`, `>=`, `AND`, `OR`, `NOT`, `+ - * / %`; text in single quotes: `'%ChatCommand%' = 'cast'`. Functions: only `IIF`, `LEN`, `ISNULL`, `SUBSTRING`, `TRIM`, `CONVERT`.
@@ -337,9 +338,9 @@ Every step there is, with its arguments. Arguments are text and take tokens unle
 - `Operation`: Add (default), Update, Move, Delete. Add a shape or text to a map; Update an element (only the fields given change); Move one, which players see glide like a drag; or Delete one.
 - `ElementId` (only for Operation Update, Move, Delete): GUID of the element (token, shape, text, ...). E.g. %elementId% (right-click menu, map tool), %target[0].id% or %Data.id% in an Element hook.
 - `Shape` (only for Operation Add): circle (default), rect, line, cone, text; image: a picture from the materials (not a token); or custom: a fabric.js object you write.
-- `Object` (only for Operation Add; Shape custom): Custom: a fabric.js object as JSON, e.g. { "type": "ellipse", "rx": 80, "ry": 40, "fill": "#3366ff88" }. Positions are map pixels; with At, it's placed there (its left / top).
+- `Object` (only for Operation Add; Shape custom): Custom: a fabric.js object as JSON, e.g. { "type": "ellipse", "rx": 80, "ry": 40, "fill": "#3366ff88" }. Positions are map pixels; with At, it's placed there (its left / top). %% is a percent sign: write a token's own %hp% as %%hp%%.
 - `ImageId` (only for Operation Add; Shape image): Image: the picture, an image material. Pick one, or type its GUID / %variable% (e.g. %resourceId% from the Materials panel's right-click menu).
-- `At` (only for Operation Add): Where: a point ({x, y}, e.g. %point%) or a token (its id, or %target%). The centre of a circle, rect, text or image; where a line or cone starts. Custom: optional.
+- `At` (only for Operation Add): Where: a point ({x, y}, e.g. %point%) or a token (its id, or %target%). The centre of a circle, rect or text; where a line or cone starts; image: placed around it, its corner on the grid (a 1x1 image fills the square it is in). Custom: optional.
 - `Toward` (only for Operation Add; Shape line, cone): Line, cone: the point or token it points at.
 - `Radius` (only for Operation Add; Shape circle, line, cone): Circle: its radius, in squares (e.g. 4 for a 20 ft Fireball on a 5 ft grid); line, cone: its length.
 - `Width` (only for Operation Add; Shape rect, line, image): Rect: its width, in squares; line: its width (default 1); image: its width in squares (empty: from Height, or the image's own size).

@@ -134,6 +134,7 @@ There are two kinds: **variables**, and **`%q:` queries** that read the game.
 | `%q:type[name].prop%` | Property `prop` of the game's entity of that type with that name, e.g. `%q:card[Goblin].hp%`. |
 | `%q:{varName}.prop%` | Property `prop` of the entity whose id is in a variable, or in a field of one: `%q:{cardId}.hp%`, `%q:{target.cardId}.hp%`. |
 | `%q:<id>.prop%` | Property `prop` of the entity with that id, written out. |
+| `%%` | A percent sign. Use it for text that must keep its `%...%` as written, e.g. a token's fabric object pasted into an Element step's `Object`: `%%hp%%` gives `%hp%`. A single `%` that starts no token stays as it is (`50% off`). |
 
 To put text into a JSON argument, write its quotes yourself: `{"name": "%name%"}`. A list or object goes in
 without quotes: `{"position": %position%}`.

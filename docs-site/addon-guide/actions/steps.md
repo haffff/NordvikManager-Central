@@ -229,7 +229,8 @@ the map and the tokens found in it always match:
 
 *Element* `Add` has two more shapes, which aren't areas:
 
-- `image`: a picture from an image material (`ImageId`: its id or key), not a token. `At` is its centre.
+- `image`: a picture from an image material (`ImageId`: its id or key), not a token. It's placed around `At` with its top-left corner on the nearest grid line, as
+  dragging snaps it: a 1×1 picture fills the square `At` is in.
   `Width` / `Height` are in squares: give one and the other keeps the picture's proportions, give neither
   and it keeps its own size in pixels. A picture whose size can't be read needs both.
 - `custom`: any [fabric.js](https://fabricjs.com/) object, as JSON in `Object`, e.g.
