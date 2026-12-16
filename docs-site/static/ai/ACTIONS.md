@@ -300,6 +300,28 @@ Every step there is, with its arguments. Arguments are text and take tokens unle
 - `PropertyValue`: Value to assign to the property. Supports %variable% substitution.
 - `Protected` (true/false): Store it as a protected property, e.g. an API key a settings view saves for Send Request's bearer token: no player, card or later step can read it back. A protected property stays protected.
 
+**Folder**: Makes, renames, moves or deletes a folder of a panel (Cards, Templates, Materials, Maps, Playlists...), or files cards, materials, maps... into one, as dragging in the panel does. It runs as the game itself.
+
+- `Operation`: Create (default), File, Rename, Move, Delete. Create a folder (and missing parents); File things into one; Rename one; Move one into another; or Delete an empty one.
+- `Panel`: Cards (default), Templates, Views, Materials, Maps, Playlists, Soundboards. The panel whose folders these are.
+- `Path` (only for Operation Create, Rename, Move, Delete): The folder, as a path: "NPCs/Villagers" (case ignored).
+- `Ids` (only for Operation File): What to move: ids separated by commas, or a list variable, e.g. %found% from Find (its items' ids).
+- `Folder` (only for Operation File): The folder to put them in, as a path. Empty or "/": the top level.
+- `Name` (only for Operation Rename): The folder's new name (no "/").
+- `MoveTo` (only for Operation Move): The folder to move it into, as a path. Empty or "/": the top level.
+- `Output` (variable name, only for Operation Create): Variable for the folder's id (e.g. a Material step's FolderId).
+
+**Template**: Creates, changes or deletes a card template, or applies one to a card: switches the card to it, or updates the card from its own (its page and token), as the card's Template tab does. Set a template's starting values with Set Properties on its id; make cards from it with the Card step. It runs as the game itself: put Require Permission before a Delete players can start.
+
+- `Operation`: Create (default), Update, Delete, Apply. Create a card template; Update one (only the fields given change); Delete one (cards made from it stay); or Apply one to a card: switch the card to it, or update the card from its own, as the card's Template tab does.
+- `TemplateId` (only for Operation Update, Delete, Apply): GUID of the template, e.g. %q:card[Template Name].id%. Apply: leave empty to update the card from its own template.
+- `CardId` (only for Operation Apply): GUID of the card. It takes the template's page and token; its own values stay.
+- `Name` (only for Operation Create, Update): The template's name, 1 to 200 characters.
+- `Description` (only for Operation Create, Update): What it's for.
+- `Page` (only for Operation Create, Update): The HTML material (its id or key) that shows cards made from it.
+- `Folder` (only for Operation Create): Folder of the Templates panel to put it in, e.g. "Monsters/Undead". Found by name, ignoring case, and made where missing. Empty: the top level.
+- `Output` (variable name, only for Operation Create): Variable for the new template's id (e.g. to set its starting values with Set Properties).
+
 ### Map
 
 **BattleMapView**: Creates, renames or deletes a battle map view: a Battlemap panel in layouts, showing one map at a time. Switch the map it shows with the Map step's Show.
@@ -310,16 +332,18 @@ Every step there is, with its arguments. Arguments are text and take tokens unle
 - `MapId` (only for Operation Create): GUID of the map the view shows first. Leave empty for the map the player looks at.
 - `Output` (variable name, only for Operation Create): Variable for the new view's id.
 
-**Element**: Adds a circle, rectangle, line, cone or text to a map, saved like one a player drew (e.g. a wall of fire); changes an element (a token, shape, picture or text): position, rotation, size, colour, text, whether it shows, who may see it, its layer; moves one, which players see glide; or deletes one. For a shape that only shows for a while, use ShowMarker. Update and Move fire Element Updated / Element Moved: an action on those hooks that changes the same element will loop.
+**Element**: Adds a circle, rectangle, line, cone, text or picture (an image material, not a token) to a map, saved like one a player drew or dropped (e.g. a wall of fire); changes an element (a token, shape, picture or text): position, rotation, size, colour, text, whether it shows, who may see it, its layer; moves one, which players see glide; or deletes one. For a shape that only shows for a while, use Show Marker. Update and Move fire Element Updated / Element Moved: an action on those hooks that changes the same element will loop.
 
-- `Operation`: Add (default): a shape or text on a map; Update an element (only the fields given change); Move one, which players see glide like a drag; or Delete one.
+- `Operation`: Add (default), Update, Move, Delete. Add a shape or text to a map; Update an element (only the fields given change); Move one, which players see glide like a drag; or Delete one.
 - `ElementId` (only for Operation Update, Move, Delete): GUID of the element (token, shape, text, ...). E.g. %elementId% (right-click menu, map tool), %target[0].id% or %Data.id% in an Element hook.
-- `Shape` (only for Operation Add): circle (default), rect, line, cone or text.
-- `At` (only for Operation Add): Where: a point ({x, y}, e.g. %point%) or a token (its id, or %target%). The centre of a circle, rect or text; where a line or cone starts.
+- `Shape` (only for Operation Add): circle (default), rect, line, cone, text; image: a picture from the materials (not a token); or custom: a fabric.js object you write.
+- `Object` (only for Operation Add; Shape custom): Custom: a fabric.js object as JSON, e.g. { "type": "ellipse", "rx": 80, "ry": 40, "fill": "#3366ff88" }. Positions are map pixels; with At, it's placed there (its left / top).
+- `ImageId` (only for Operation Add; Shape image): Image: the picture, an image material. Pick one, or type its GUID / %variable% (e.g. %resourceId% from the Materials panel's right-click menu).
+- `At` (only for Operation Add): Where: a point ({x, y}, e.g. %point%) or a token (its id, or %target%). The centre of a circle, rect, text or image; where a line or cone starts. Custom: optional.
 - `Toward` (only for Operation Add; Shape line, cone): Line, cone: the point or token it points at.
 - `Radius` (only for Operation Add; Shape circle, line, cone): Circle: its radius, in squares (e.g. 4 for a 20 ft Fireball on a 5 ft grid); line, cone: its length.
-- `Width` (only for Operation Add; Shape rect, line): Rect: its width, in squares; line: its width (default 1).
-- `Height` (only for Operation Add; Shape rect): Rect: its height, in squares.
+- `Width` (only for Operation Add; Shape rect, line, image): Rect: its width, in squares; line: its width (default 1); image: its width in squares (empty: from Height, or the image's own size).
+- `Height` (only for Operation Add; Shape rect, image): Rect: its height, in squares; image: its height in squares (empty: from Width, or the image's own size).
 - `Angle` (only for Operation Add; Shape cone): Cone: how wide it spreads, in degrees (default 53).
 - `X` (only for Operation Update, Move): New horizontal position (canvas 'left') in pixels.
 - `Y` (only for Operation Update, Move): New vertical position (canvas 'top') in pixels.
@@ -458,6 +482,19 @@ Every step there is, with its arguments. Arguments are text and take tokens unle
 - `ViewKey`: Key of the view to show, as declared in the addon's view JSON (e.g. "dnd5e_character_sheet").
 - `Player`: Player to send the view to. Pick one, or type a name / ID / %variable%. Leave empty to broadcast to all.
 - `Data`: Optional JSON data to pass to the view. Supports %variable% substitution.
+
+**Layout**: Creates a layout (an arrangement of panels) from a preset or a spec, switches everyone to one now, makes one the layout players get on joining (or one player's own), or deletes one. It runs as the game itself.
+
+- `Operation`: Create (default), Apply, Default, Delete. Create a layout (an arrangement of panels); Apply one: everyone switches to it now; make one the Default players get on joining (or one player's own); or Delete one.
+- `LayoutId` (only for Operation Apply, Default, Delete): The layout. Pick one, or type its GUID / %variable%. Default with a PlayerId: leave empty to put the player back on the game's default.
+- `PlayerId` (only for Operation Default): Only this player: the layout is their own, in place of the game's default. Empty: the game's default.
+- `Name` (only for Operation Create): The layout's name, 1 to 100 characters.
+- `Preset` (only for Operation Create): combat (default), exploration, roleplay, custom. A ready arrangement, or custom: give the Spec.
+- `Spec` (only for Operation Create; Preset custom): The arrangement, as JSON. Each part is a panel name ("chat"), { "panels": ["map", "dice"], "size": 65 } (tabs) or { "split": "columns" | "rows", "items": [ ... ], "size": 30 }; size is a percentage of its parent. See the step reference.
+- `BattleMapId` (only for Operation Create): The battle map view its map panel shows. Empty: the one the player is looking at (or the game's first).
+- `MakeDefault` (true/false, only for Operation Create): Players get this layout on joining.
+- `Share` (true/false, only for Operation Create): Players may pick it in their Layouts panel.
+- `Output` (variable name, only for Operation Create): Variable for the new layout's id (e.g. to Apply it).
 
 ### Turn order
 

@@ -227,6 +227,16 @@ the map and the tokens found in it always match:
   light up, are in the player's colour too; a theme can set the default with the CSS variable
   `--nm-area-color`, else it is orange.
 
+*Element* `Add` has two more shapes, which aren't areas:
+
+- `image`: a picture from an image material (`ImageId`: its id or key), not a token. `At` is its centre.
+  `Width` / `Height` are in squares: give one and the other keeps the picture's proportions, give neither
+  and it keeps its own size in pixels. A picture whose size can't be read needs both.
+- `custom`: any [fabric.js](https://fabricjs.com/) object, as JSON in `Object`, e.g.
+  `{ "type": "ellipse", "rx": 80, "ry": 40, "fill": "#3366ff88" }`. It needs a `"type"`; `At`, if given,
+  sets its `left` / `top`. Its id, map and layer are the step's own. It's saved as given, as a player's
+  client could send it.
+
 ## Cards and resources
 
 | Step | What it does | Arguments |
@@ -234,6 +244,8 @@ the map and the tokens found in it always match:
 | **Card** | `Create`s a card from a template and stores its id, or `Delete`s a card and its properties. `Folder` (e.g. `Lore/Trilium`) puts a new card in that folder of the Cards panel (Templates, for a template), made if missing. `Key` gives it a key (for a template made at runtime: cards made from it remember the key and find the template again in another game); if it's taken in the game, `_2`, `_3`, ... is added | `Operation`, `Name`, `TemplateId`, `Owner`, `IsTemplate`, `Key`, `Folder`, `Output`; `CardId` (Delete) |
 | **GetConnectedPlayers** | Stores the list of connected players | `Value` (variable name) |
 | **Material** | Text materials by key: `Save` creates or overwrites one, `Update` overwrites one's text (creating it if missing), `Read` reads one into a variable, `Delete` deletes one | `Operation`, `Key` (or `ResourceId` for Update, Read, Delete), `Name`, `Content`, `MimeType`, `FolderId`, `OutputVariable` (Save: the id; Read: the text) |
+| **Folder** | Folders of a panel (`Panel`: Cards, Templates, Views, Materials, Maps, Playlists, Soundboards), by path (`NPCs/Villagers`, case ignored): `Create` makes one and any missing parents, `File` puts things in one (`Ids`: ids separated by commas, or a list such as `%found%`; `Folder` empty or `/` is the top level), `Rename`, `Move` (into `MoveTo`, empty is the top level), `Delete` (only an empty one) | `Operation`, `Panel`, `Path`; `Ids`, `Folder` (File); `Name` (Rename); `MoveTo` (Move); `Output` (Create: the folder's id) |
+| **Template** | `Create`s a card template, `Update`s one (only the fields given), `Delete`s one (cards made from it stay) or `Apply`s one to a card, as the card's Template tab does: the card takes its page and token and keeps its own values. Apply without a `TemplateId` updates the card from its own template | `Operation`, `TemplateId`, `CardId` (Apply), `Name`, `Description`, `Page` (an HTML material's id or key), `Folder` (Create, made if missing), `Output` (Create: the id) |
 | **Duplicate** | Copies a map (with everything on it), card, template, custom view, playlist or soundboard and stores the copy's id. The copy goes right after the original, or into `Folder` | `Kind`, `Id`, `Name`, `Folder`, `Output` |
 | **ImportJson** | Imports a map, card, playlist or soundboard from a file made with **Export JSON** that's in the game, e.g. one your addon ships (by its key). Only files uploaded by the GM or an addon are imported. `MissingOutput` gets the names of files the game doesn't have | `Resource`, `Kind`, `Name`, `Folder`, `Output`, `MissingOutput` |
 
@@ -246,7 +258,7 @@ Players see the change right away. A `MapId` left empty means the map the player
 | Step | What it does | Arguments |
 |---|---|---|
 | **SpawnToken** | Places a token of a card, or a plain token, on a map | `CardId` or `Token` + `Image`, `X`, `Y`, `MapId`, `Output` (the token's id) |
-| **Element** | `Add`s a shape to a map, saved like one drawn by hand; `Update`s an element (only the fields given); `Move`s one, which players see glide like a drag; or `Delete`s one | `Operation`; Add: `Shape`, `At`, `Toward`, `Radius`, `Width`, `Height`, `Angle`, `Color`, `Text`, `Layer`, `MapId`, `Output` (the element's id); Update: `ElementId`, `X`, `Y`, `Rotation`, `Scale`, `Color`, `Text`, `Visible`, `IsPublic`, `Layer`; Move: `ElementId`, `X`, `Y`; Delete: `ElementId` |
+| **Element** | `Add`s a shape, a picture or a fabric.js object to a map, saved like one drawn by hand; `Update`s an element (only the fields given); `Move`s one, which players see glide like a drag; or `Delete`s one | `Operation`; Add: `Shape`, `At`, `Toward`, `Radius`, `Width`, `Height`, `Angle`, `Color`, `Text`, `ImageId` (image), `Object` (custom), `Layer`, `MapId`, `Output` (the element's id); Update: `ElementId`, `X`, `Y`, `Rotation`, `Scale`, `Color`, `Text`, `Visible`, `IsPublic`, `Layer`; Move: `ElementId`, `X`, `Y`; Delete: `ElementId` |
 | **ShowMarker** | Shows a shape on a map for a while, to everyone; never saved | `Shape`, `At`, `Toward`, `Radius`, `Width`, `Height`, `Angle`, `Color`, `Text`, `Duration`, `UntilActionEnds`, `MapId`, `Output` |
 | **Map** | `Create`s a map (from an image as its background, if you like), `Update`s its name, size or grid (only the fields given), `Delete`s it, or `Show`s it in a battle map view, for everyone | `Operation`, `MapId`, `Name`, `ImageId`, `Width`, `Height`, `GridSize`, `GridVisible`, `GridColor`, `Folder`, `BattleMapId`, `Output` |
 | **BattleMapView** | `Create`s, `Rename`s or `Delete`s a battle map view: a Battlemap panel in layouts, showing one map at a time | `Operation`, `BattleMapId`, `Name`, `MapId`, `Output` |
@@ -312,8 +324,19 @@ Supported notation:
 | **AddMenuItem** | Adds a menu entry that runs an action, in the menu named by `Location` (see [Menu locations](#menu-locations)) | `Name`, `UiName`, `Action`, `Location`, `OnlyTriggeringPlayer`, `GmOnly`, `SubMenuId`, `SubMenuName`, `ActionArgs` |
 | **AddToolbarButton** | Adds a button at the end of the main toolbar that runs an action, or with `MenuId` a dropdown menu | `Name`, `UiName`, `Action`, `OnlyTriggeringPlayer`, `GmOnly`, `MenuId`, `MenuName`, `ActionArgs` |
 | **AddMapTool** | Adds a tool to the Tools panel; clicking the map with it runs an action (see [Map tools](#map-tools)) | `Name`, `UiName`, `Action`, `Hint`, `Target`, `StayActive`, `OnlyTriggeringPlayer`, `GmOnly`, `ActionArgs` |
+| **Layout** | `Create`s a layout from a `Preset` (combat, exploration, roleplay) or, with `custom`, a `Spec`; `Apply` switches everyone to one now; `Default` makes one what players get on joining, or with a `PlayerId` that player's own (an empty `LayoutId` puts them back on the game's); `Delete` | `Operation`, `LayoutId`, `PlayerId` (Default); Create: `Name`, `Preset`, `Spec`, `BattleMapId`, `MakeDefault`, `Share`, `Output` |
 | **FireClientMediator** | Sends an event to the players' browsers | `EventName`, `Payload`, `Player` |
 | **RunClientCommand** | Runs a panel command in one player's browser | `Panel`, `Command`, `Player`, `Data` |
+
+**Layout `Spec`** (with `Preset` `custom`): the arrangement as JSON. Each part is a panel name, a group of
+tabs `{ "panels": ["map", "dice"], "size": 65 }`, or a split `{ "split": "columns" | "rows", "items": [ ... ], "size": 30 }`;
+`size` is a percentage of its parent. Panels go by their names or simple words: `map`, `chat`, `dice`,
+`turn order`, `players`, `cards`, `tools`, `templates`, `views`, `materials`, `playlists`, `soundboard`,
+`maps`, `layouts`, `properties`, `log`, ... E.g. the map with chat and dice beside it:
+
+```json
+{ "split": "columns", "items": [ { "panels": ["map"], "size": 70 }, { "split": "rows", "items": ["chat", "dice"] } ] }
+```
 
 **RunClientCommand → what it can run**:
 
