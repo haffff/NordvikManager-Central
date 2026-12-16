@@ -9,6 +9,10 @@ Each step is `{ "Type": "<step>", "Data": { ...arguments } }`. All arguments are
 [tokens](./overview.md#tokens) unless noted. The action editor shows the same list, with a description for
 every argument and what each step stores.
 
+Steps that work on one kind of thing (a map, a battle map view) have an `Operation`: `Create`, `Update`,
+`Delete`, ... Its default is the first one, and each operation takes only its own arguments (the editor
+shows just those). Older steps that did one of these jobs still work: see [Replaced steps](#replaced-steps).
+
 ## Conditions
 
 *If* uses .NET `DataTable` expression syntax:
@@ -251,7 +255,8 @@ Players see the change right away. A `MapId` left empty means the map the player
 | **MoveElement** | Moves an element (e.g. a token); players see it glide like a drag | `ElementId`, `X`, `Y` |
 | **UpdateElement** | Changes an element: only the fields given | `ElementId`, `X`, `Y`, `Angle`, `Scale`, `Color`, `Text`, `Visible`, `IsPublic`, `Layer` |
 | **DeleteElement** | Removes an element from its map | `ElementId` |
-| **ChangeMap** | Switches a battle map view to another map, for everyone | `MapId`, `BattleMapId` |
+| **Map** | `Create`s a map (from an image as its background, if you like), `Update`s its name, size or grid (only the fields given), `Delete`s it, or `Show`s it in a battle map view, for everyone | `Operation`, `MapId`, `Name`, `ImageId`, `Width`, `Height`, `GridSize`, `GridVisible`, `GridColor`, `Folder`, `BattleMapId`, `Output` |
+| **BattleMapView** | `Create`s, `Rename`s or `Delete`s a battle map view: a Battlemap panel in layouts, showing one map at a time | `Operation`, `BattleMapId`, `Name`, `MapId`, `Output` |
 
 - *AddElement* and *ShowMarker* take an [area](#areas) (or `text`): `At` is a point or a token, e.g.
   `%point%`, the centre of a circle, rect or text, where a line or cone starts. *SpawnToken* and
@@ -272,8 +277,18 @@ Players see the change right away. A `MapId` left empty means the map the player
   (a text's colour), `Text` a text element's text. `Visible` (`true`: shown) and `IsPublic`
   (`true`: everyone may see it) take `true` or `false`. `Layer` is `map`, `grid`, `token` or a layer
   number. It fires **Element Updated**; for a move players see glide, use *MoveElement*.
-- *ChangeMap*: leave `BattleMapId` empty to use the view the player is looking at (or the game's only
-  one). Otherwise pass the view's id, e.g. `%Data.id%` from a **Map Changed** hook.
+- **Map** `Create` with an `ImageId` (an image material, e.g. `%resourceId%` from the Materials panel's
+  [right-click menu](#menu-locations)) makes the image the map's background, and the map takes the image's
+  size. Give `Width` or `Height` to scale it: the other follows the image's proportions. Sizes are map
+  pixels, 100 to 20000; `GridSize` is one square, 5 to 1000. `Folder` (e.g. `Chapter 1/Towns`) puts it in
+  that folder of the Maps panel, made if missing. `Output` gets the new map's id.
+- *Map* `Update` and `Show` with `MapId` empty use the map the player is looking at. `Show` with
+  `BattleMapId` empty switches the view the player is looking at (or the game's only one); otherwise pass
+  the view's id, e.g. `%Data.id%` from a **Map Changed** hook.
+- **BattleMapView** `Create` shows `MapId` first (empty: the map the player is looking at) and stores the
+  new view's id in `Output`. Most games need just one view.
+- Steps run as the game itself, not as the player who started the action. Before a `Delete` that players
+  can start (from a menu, a button, a hook), check with *RequirePermission*, e.g. `Remove` on the map.
 
 ## Dice
 
@@ -526,6 +541,16 @@ written to the game's event log.
   { "Type": "ShowView", "Data": { "ViewKey": "myaddon_handout", "Data": "{ \"cardId\": \"%cardId%\" }" } }
 ]
 ```
+
+## Replaced steps
+
+These steps were folded into a step with an `Operation`. Actions that use them keep working: they run as
+the new step. The action editor shows them in their new form, and saving the action stores it so.
+`game.step("ChangeMap", ...)` in a *RunScript* works too. Write the new form in new actions.
+
+| Old step | Now |
+|---|---|
+| **ChangeMap** | **Map** with `Operation` `Show` (same `MapId`, `BattleMapId`) |
 
 ## Removed steps
 

@@ -119,7 +119,7 @@ Every action starts with these variables:
 The built-in values always win, so a caller can't fake `playerId` or `gameId` through its arguments.
 
 **The map the player is looking at.** Steps that work on a map (*Find* tokens, the turn order steps,
-*Show Marker*, *Add Element*, *Spawn Token*, *Change Map*) use it when you leave their map empty. With no
+*Show Marker*, *Add Element*, *Spawn Token*, *Map*'s Update and Show) use it when you leave their map empty. With no
 player's screen behind the action (a hook), they use the game's only battle map view, or else its first.
 
 ### Tokens

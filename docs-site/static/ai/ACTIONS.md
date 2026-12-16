@@ -335,14 +335,32 @@ Every step there is, with its arguments. Arguments are text and take tokens unle
 - `MapId`: The map to add it to. Empty: the map the player is looking at.
 - `Output` (variable name): Variable for the new element's id (e.g. to remove it later with Delete Element).
 
-**ChangeMap**: Switches a battle map view to another map for everyone in the game.
+**BattleMapView**: Creates, renames or deletes a battle map view: a Battlemap panel in layouts, showing one map at a time. Switch the map it shows with the Map step's Show.
 
-- `MapId`: GUID of the map to show.
-- `BattleMapId`: GUID of the battle map view to switch. Leave empty for the view the player is looking at (or the game's first one).
+- `Operation`: Create (default), Rename or Delete.
+- `BattleMapId` (only for Operation Rename, Delete): GUID of the view, e.g. %battleMapId% (View → Battle Maps right-click menu). Rename: leave empty for the view the player is looking at.
+- `Name` (only for Operation Create, Rename): The view's name, 1 to 100 characters.
+- `MapId` (only for Operation Create): GUID of the map the view shows first. Leave empty for the map the player looks at.
+- `Output` (variable name, only for Operation Create): Variable for the new view's id.
 
 **DeleteElement**: Removes an element (e.g. a token) from its map.
 
 - `ElementId`: GUID of the element to remove from its map.
+
+**Map**: Creates a map (from an image, as its background, if you like), changes its name, size or grid, deletes it, or shows it to everyone in a battle map view. Steps run as the game itself: put RequirePermission before a Delete that players can start.
+
+- `Operation`: Create (default), Update (only the fields given change), Delete, or Show (a battle map view switches to the map for everyone).
+- `MapId` (only for Operation Update, Delete, Show): GUID of the map, e.g. %mapId% (right-click menus of the Maps panel). Update: leave empty for the map the player looks at.
+- `Name` (only for Operation Create, Update): The map's name, 1 to 100 characters.
+- `ImageId` (only for Operation Create): An image material to be the map's background, e.g. %resourceId% (the Materials panel's right-click menu). The map takes its size unless Width or Height is given.
+- `Width` (only for Operation Create, Update): Width in map pixels, 100 to 20000. With an image and no Height, the height follows the image's proportions.
+- `Height` (only for Operation Create, Update): Height in map pixels, 100 to 20000. With an image and no Width, the width follows the image's proportions.
+- `GridSize` (only for Operation Create, Update): One grid square, in map pixels (5 to 1000), e.g. 50.
+- `GridVisible` (true/false, only for Operation Create, Update): Whether the grid shows.
+- `GridColor` (only for Operation Create, Update): The grid's colour, e.g. #000000.
+- `Folder` (only for Operation Create): Folder of the Maps panel to put the map in, e.g. "Chapter 1/Towns". Found by name, ignoring case, and made where missing. Empty: the top level.
+- `BattleMapId` (only for Operation Show): GUID of the battle map view to switch. Empty: the view the player is looking at (or the game's first one).
+- `Output` (variable name, only for Operation Create): Variable for the new map's id.
 
 **MoveElement**: Moves an element (e.g. a token) to a new position; clients animate it like a drag. Also fires Element Updated / Element Moved hooks — an action on those hooks that moves the same element will loop.
 
@@ -597,3 +615,4 @@ Every step there is, with its arguments. Arguments are text and take tokens unle
 | Rely on GmOnly to protect a GM action | RequirePermission on `%gameId%`, Edit, `StopIfDenied: true` |
 | Put API keys or passwords in steps | Nothing in an action is secret: other GMs can open it. Let a settings view save it with SetProperty `Protected: true` (after RequirePermission), and send it with SendRequest's `BearerTokenPropertyName` |
 | Use GetData, GetDetail, SetDetail, Calculate, FilterCollection, QueryData, QueryProperties, SendCommand, `%v:`, `%dto:` | They no longer exist; see Find, the property steps, RunScript and section 2 |
+| Write ChangeMap | It still runs, as Map with Operation Show; write that instead |
