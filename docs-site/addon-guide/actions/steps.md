@@ -162,6 +162,11 @@ value and keeps it secret.
 
 Start such an action with *RequirePermission*: any player can fire an action by name.
 
+Steps that delete (Map, Battle Map View, Element, Card, Material, Folder, Template and Layout `Delete`) ask
+whoever started the action to confirm first: see [Stopping and errors](overview#stopping-and-errors). The
+answer is a person's, so it doesn't replace *RequirePermission*: a player can still say yes to an action that
+deletes what isn't theirs.
+
 ## Finding things
 
 **Find** looks things up in the game and stores what it found: a list, or with `First` a single one (or

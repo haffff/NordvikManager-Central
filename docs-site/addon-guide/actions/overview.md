@@ -234,6 +234,13 @@ blocks.
   answer or isn't connected, unless their **Stop If Cancelled** is off.
 - If a step fails (bad argument, missing variable, script error), the action stops and the error goes to
   the game **event log**, together with the action name and the step that failed.
+- **Deleting asks first.** Before an action's first delete (a map, battle map view, element, card, material,
+  folder, template or layout), the player who started it is asked to confirm: Yes, No, or "Yes, don't ask
+  again" for that addon (or for the game's own actions). An action run by a hook (a chat command, an element
+  moved, ...) or by the server asks a GM. One answer covers the rest of the run, the actions it calls
+  included. No, no answer in two minutes, or no GM connected for a hook: the action stops before deleting.
+  "Don't ask again" is kept per player and game; Player Settings → Actions lists it and can ask again.
+  Turn Order `Remove` and *Delete Property* don't ask: they change data, they don't delete things.
 - The **Log** step writes your own message to the event log. It's the quickest way to see a variable's value.
 - For step-by-step debugging, turn on debug mode for the game. The server then pauses before each step and
   shows the current variables.
