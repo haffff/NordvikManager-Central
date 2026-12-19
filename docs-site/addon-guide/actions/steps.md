@@ -345,6 +345,22 @@ a list; you can also type one.
 | `battlemap` | Map right-click on empty space | everyone |
 | `battlemap_element` | Map right-click on a token or element | anyone who can right-click it |
 | `cards_item` | Cards panel: right-click on a card | anyone who can see the card |
+| `materials_item` | Materials: right-click on a material | anyone who can open the panel |
+| `maps_item` | Map selector: right-click on a map | anyone who can open the panel |
+| `playlists_item` | Playlists: right-click on a playlist | anyone who can open the panel |
+| `playlists_playing` | Playlists → **Now playing**: right-click on a playing playlist | anyone who can open the panel |
+| `soundboards_item` | Soundboards: right-click on a soundboard | GM |
+| `soundboard_sound` | Soundboard: right-click on a sound | GM |
+| `templates_item` | Templates: right-click on a template | GM |
+| `views_item` | Custom views: right-click on a view | GM |
+| `cards_folder`, `materials_folder`, `maps_folder`, `playlists_folder`, `soundboards_folder`, `templates_folder`, `views_folder` | Right-click on a folder in that panel | as the panel's items |
+| `battlemaps_item` | View → **Battle Maps** → a battle map | GM |
+| `turnorder_entry` | Turn order: right-click on an entry | everyone (players don't see hidden entries) |
+| `players_item` | Players: right-click on a player | everyone |
+| `chat_message` | Chat: right-click on a message | anyone who sees the message |
+| `properties_item` | Properties tab of a card, element, map or the game: right-click on a saved property | anyone who can open those settings |
+
+A right-click location with no items keeps the browser's own menu there.
 
 Right-click menus pass what was clicked to the action as variables:
 
@@ -352,7 +368,21 @@ Right-click menus pass what was clicked to the action as variables:
 |---|---|
 | `battlemap_add`, `battlemap` | `battleMapId`, `mapId`, `position` (`{ x, y }` on the map) |
 | `battlemap_element` | `battleMapId`, `mapId`, `position`, `elementId`, `elementIds` (every selected element's id) |
-| `cards_item` | `cardId` |
+| `cards_item` | `cardId`, `cardName` |
+| `materials_item` | `resourceId`, `resourceName`, `mimeType` (e.g. `image/png`: offer image-only items with an *If*) |
+| `maps_item` | `mapId`, `mapName`, `battleMapId` (the battle map view the selector belongs to) |
+| `playlists_item` | `playlistId`, `playlistName` |
+| `playlists_playing` | `playlistId`, `playlistName`, `resourceId` and `trackIndex` (the track playing; empty when it plays all tracks at once), `status` (`playing` or `paused`) |
+| `soundboards_item` | `soundboardId`, `soundboardName` |
+| `soundboard_sound` | `soundboardId`, `resourceId`, `resourceName` |
+| `templates_item` | `templateId`, `templateName` |
+| `views_item` | `viewId`, `viewKey` (what *ShowView* takes), `viewName` |
+| `*_folder` | `folderId`, `folderName`, `itemIds` (the ids of every item in the folder and its subfolders that the player sees) |
+| `battlemaps_item` | `battleMapId`, `battleMapName`, `mapId` (the map it shows) |
+| `turnorder_entry` | `mapId`, `entryId`, `elementId` (empty for an entry without a token), `entryName`, `initiative` |
+| `players_item` | `targetPlayerId`, `targetPlayerName` (`playerId` stays whoever clicked) |
+| `chat_message` | `messageId`, `authorId`, `authorName`, `isRoll` |
+| `properties_item` | `parentId` (works as `ParentId` with an empty `Of`), `parentType` (`card`, `element`, `map` or `game`), `propertyId`, `propertyName`, `propertyValue` (empty for a protected one) |
 
 Players can open these menus too, and a player's click runs the action as that player. If the action
 should only work for some players, check it with a **RequirePermission** step first (e.g. `Control`
