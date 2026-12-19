@@ -44,6 +44,26 @@ test('the public profile shows the name and nickname, never the email', async ()
   assert.equal((await app.call('GET', 'profile?userId=nope')).status, 404);
 });
 
+test('profiles: several at once, in the order asked, unknown ids left out, never the email', async () => {
+  const a = await createUser('batch_a', { email: 'a@example.com' });
+  const b = await createUser('batch_b');
+  db.prepare('UPDATE users SET nickname = ? WHERE id = ?').run('Bee', b.id);
+
+  const res = await app.call('GET', `profiles?ids=${b.id},nope,${a.id},${b.id}`);
+  assert.equal(res.status, 200);
+  const { profiles } = await res.json();
+  assert.deepEqual(profiles.map((p) => p.userName), ['batch_b', 'batch_a']);
+  assert.equal(profiles[0].nickname, 'Bee');
+  assert.deepEqual(Object.keys(profiles[1]).sort(), ['createdAt', 'id', 'nickname', 'userName']);
+});
+
+test('profiles: no ids, or more than 100, is a 400', async () => {
+  assert.equal((await app.call('GET', 'profiles')).status, 400);
+  const many = Array.from({ length: 101 }, (_, i) => `id${i}`).join(',');
+  assert.equal((await app.call('GET', `profiles?ids=${many}`)).status, 400);
+  assert.deepEqual(await (await app.call('GET', 'profiles?ids=,,')).json(), { profiles: [] });
+});
+
 test('nickname: set, then cleared with an empty one; too long is a 400', async () => {
   const u = await createUser('nick_user');
   assert.deepEqual(await (await post('account/nickname', { nickname: '  Nicky ' }, u.token)).json(), { nickname: 'Nicky' });
