@@ -6,11 +6,17 @@ sidebar_position: 3
 
 Players connect to the GM's server over WebRTC. Usually the two sides find a direct path with the help of STUN servers. Some networks (strict NATs, corporate or school firewalls) block every direct path, and then the connection fails. A **TURN server** fixes this by relaying the traffic. NordvikManager uses [coturn](https://github.com/coturn/coturn).
 
+VPN browser extensions are another common reason: their WebRTC "leak protection" stops the browser from using UDP. Those players usually get through with TURN over TCP or TLS, so keep the `?transport=tcp` and `turns:` URLs in `TURN_URLS`. Without them, the game tells the player to turn the blocking off.
+
 TURN is optional. Without it, everything works as before, using STUN only.
 
 ## How credentials work
 
 coturn and the Central Server share one secret. When a logged-in GM server or player client starts a WebRTC connection, it calls `GET /api/ice-servers` on the Central Server. The response contains a TURN username of the form `<expiry>:<userId>` and a password computed from it with the shared secret (coturn's `use-auth-secret` scheme). coturn checks the password with the same secret, so it needs no user database. The credentials expire after `TURN_TTL_SECONDS`, and only logged-in users can get them.
+
+The expiry is rounded up to a whole `TURN_WINDOW_SECONDS`, so a user keeps the same username for that window however often they ask. coturn counts `user-quota` per username, so this is what makes the per-user limit hold.
+
+Clients name the game they are connecting to (`?sessionId=`). TURN credentials go only to the game's GM, and to its players while the GM's server is connected; anyone else gets STUN only. Clients from before this check name no game: they get TURN as before unless `TURN_REQUIRE_SESSION=true`.
 
 ## 1. Set up coturn on a server
 
@@ -114,12 +120,14 @@ Add to the Central Server's `.env` and restart it:
 | `TURN_URLS` | Comma-separated TURN URLs, e.g. `turn:turn.example.com:3478?transport=udp,turn:turn.example.com:3478?transport=tcp,turns:turn.example.com:5349?transport=tcp` |
 | `TURN_SECRET` | The same value as coturn's `static-auth-secret`. |
 | `TURN_TTL_SECONDS` | Credential lifetime. Default `86400` (24 h). |
+| `TURN_WINDOW_SECONDS` | One username per user for this long; the lifetime is rounded up to it. Default `3600`; `0` gives a new username per request. |
+| `TURN_REQUIRE_SESSION` | `true`: requests that name no game get STUN only. Default `false`; turn it on once every client in use names its game. |
 
 TURN is enabled only when both `TURN_URLS` and `TURN_SECRET` are set. `STUN_SERVERS` keeps working as before.
 
 ## 3. Verify
 
-1. While logged in, open `/api/ice-servers` on the Central Server and copy the TURN `username` and `credential`. To test coturn before Central is configured, generate a pair on the VPS:
+1. While logged in, open `/api/ice-servers` on the Central Server (with `TURN_REQUIRE_SESSION=true`, add `?sessionId=` and the id of a game you own) and copy the TURN `username` and `credential`. To test coturn before Central is configured, generate a pair on the VPS:
 
    ```bash
    SECRET='<static-auth-secret>'
