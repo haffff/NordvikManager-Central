@@ -17,6 +17,7 @@ const {
   passwordField,
   bodyText,
   queryId,
+  queryText,
   NICKNAME_MAX,
 } = require('../../middleware/validate');
 const { clearAuthCookies, signIn } = require('./tokens');
@@ -70,6 +71,23 @@ router.get(
     const user = userService.findById(req.query.userId);
     if (!user) return res.status(404).json({ error: 'User not found' });
     res.json(userService.toPublicProfile(user));
+  }
+);
+
+// GET /api/user/profiles?ids=a,b,c
+// Public, as /profile: several accounts at once (at most MAX_PROFILES_PER_REQUEST), for the GM's
+// player list, which a GM backend asks on the GM app's behalf (the GM app's page is not one of
+// CORS_ORIGIN). Ids that aren't accounts are left out.
+router.get(
+  '/profiles',
+  [queryText('ids', { label: 'The user ids (ids)', max: userService.MAX_PROFILES_PER_REQUEST * 101 })],
+  validate,
+  (req, res) => {
+    const ids = req.query.ids.split(',').map((id) => id.trim()).filter(Boolean);
+    if (ids.length > userService.MAX_PROFILES_PER_REQUEST)
+      return res.status(400).json({ error: `At most ${userService.MAX_PROFILES_PER_REQUEST} ids at once.` });
+    if (ids.some((id) => id.length > 100)) return res.status(400).json({ error: 'An id is at most 100 characters.' });
+    res.json({ profiles: userService.findPublicProfiles(ids) });
   }
 );
 

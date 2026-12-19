@@ -186,6 +186,20 @@ function toAdminListItem(u) {
   };
 }
 
+/** Most profiles one request may ask for (GET /api/user/profiles). */
+const MAX_PROFILES_PER_REQUEST = 100;
+
+/** The public profiles of the ids that are accounts, in the order asked; unknown ids are left out. */
+function findPublicProfiles(ids) {
+  const unique = [...new Set(ids.filter((id) => typeof id === 'string' && id))];
+  if (!unique.length) return [];
+  const rows = db
+    .prepare(`SELECT * FROM users WHERE id IN (${unique.map(() => '?').join(',')})`)
+    .all(...unique);
+  const byId = new Map(rows.map((u) => [u.id, u]));
+  return unique.filter((id) => byId.has(id)).map((id) => toPublicProfile(byId.get(id)));
+}
+
 /** What anyone may see of an account: no email, nothing about admin. */
 function toPublicProfile(u) {
   return { id: u.id, userName: u.username, nickname: u.nickname ?? null, createdAt: u.created_at };
@@ -210,4 +224,6 @@ module.exports = {
   list,
   toAdminListItem,
   toPublicProfile,
+  findPublicProfiles,
+  MAX_PROFILES_PER_REQUEST,
 };
