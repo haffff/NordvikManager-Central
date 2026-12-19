@@ -30,7 +30,7 @@ Addons can add more entries to **Add**, e.g. creating a monster's card and token
 - **⚙ next to a selected token** opens its settings: the values the token's addon lets you change, such as bar values and maximums or its image. Values that belong to a card change on the card too.
 - **Manage Icons** (right-click menu) switches status icons on and off, for tokens whose addon has them.
 - **Lock Scale/Rotate** (right-click menu) hides the resize and rotate handles, so the token can't be resized by accident when you move it. **Unlock Scale/Rotate** brings them back.
-- **Picture and size:** for a card's token, set them in the card's settings, **Token Settings** tab: **Token Image**, and **Token Size** in grid squares (1–20). **Token** picks the token definition, which decides what the token shows; **Update from template** takes it from the card's template again.
+- **Picture and size:** for a card's token, set them in the card's settings, **Token** tab: **Token Image**, and **Token Size** in grid squares (1–20). **Token** picks the token definition, which decides what the token shows; **Update from template** (on the **Template** tab) takes it from the card's template again.
 
 ## Showing token parts on a map (GM)
 
