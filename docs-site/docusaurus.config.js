@@ -34,7 +34,7 @@ const config = {
   },
 
   // Set the production url of your site here
-  url: 'https://nordvikmanager.pl',
+  url: 'https://nordvikmanager.xyz',
   // Served at the domain root; each doc section below owns its own routeBasePath
   // (/quickstart, /user-guide, /documentation, /addon-guide). There is no
   // Docusaurus homepage at "/" — that path is served by the Central server's
@@ -126,7 +126,7 @@ const config = {
       },
       navbar: {
         title: 'NordvikManager',
-        logo: {alt: 'NordvikManager', src: 'img/moon.svg', href: 'https://nordvikmanager.pl', target: '_self'},
+        logo: {alt: 'NordvikManager', src: 'img/moon.svg', href: 'https://nordvikmanager.xyz', target: '_self'},
         items: [
           {
             type: 'docSidebar',
@@ -157,13 +157,13 @@ const config = {
             label: 'Addon Guide',
           },
           {to: '/addons', label: 'Addons', position: 'left'},
-          {href: 'https://nordvikmanager.pl', label: 'Main site', position: 'right', className: 'nv-home', target: '_self'},
+          {href: 'https://nordvikmanager.xyz', label: 'Main site', position: 'right', className: 'nv-home', target: '_self'},
           {
             href: 'https://github.com/haffff/NordvikManager',
             label: 'GitHub',
             position: 'right',
           },
-          {href: 'https://nordvikmanager.pl/client', label: 'Join a game', position: 'right', className: 'nv-join', target: '_self'},
+          {href: 'https://nordvikmanager.xyz/client', label: 'Join a game', position: 'right', className: 'nv-join', target: '_self'},
         ],
       },
       footer: {
@@ -181,7 +181,7 @@ const config = {
           {
             title: 'More',
             items: [
-              {label: 'Main site', href: 'https://nordvikmanager.pl'},
+              {label: 'Main site', href: 'https://nordvikmanager.xyz'},
               {label: 'GitHub', href: 'https://github.com/haffff/NordvikManager'},
             ],
           },

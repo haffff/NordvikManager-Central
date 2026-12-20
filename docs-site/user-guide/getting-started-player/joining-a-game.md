@@ -9,7 +9,7 @@ You only need a browser: a recent Chrome, Edge, Firefox or Safari on a computer.
 
 ## 1. Open the invite link
 
-Your GM sends you a link like `https://nordvikmanager.pl/client/?game=…`. Open it.
+Your GM sends you a link like `https://nordvikmanager.xyz/client/?game=…`. Open it.
 
 ## 2. Log in or register
 
@@ -40,7 +40,7 @@ out. Close it whenever you like; **Game → Show tutorial** plays it again.
 
 ## Next time
 
-You don't need the link again. Open [nordvikmanager.pl/client](https://nordvikmanager.pl/client) and log in. Your lobby shows:
+You don't need the link again. Open [nordvikmanager.xyz/client](https://nordvikmanager.xyz/client) and log in. Your lobby shows:
 - **Your games:** every game you've joined. Choose **Join** on its card.
 - **Join by ID:** paste a session ID your GM gave you.
 - **Public Games:** games anyone may join, when the server allows them.

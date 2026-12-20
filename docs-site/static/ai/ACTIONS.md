@@ -1,12 +1,12 @@
-<!-- Source: https://nordvikmanager.pl/ai/ACTIONS.md. Refresh this file from there when the platform changes. -->
+<!-- Source: https://nordvikmanager.xyz/ai/ACTIONS.md. Refresh this file from there when the platform changes. -->
 
 # Writing NordvikManager actions: guide for AI assistants
 
 You are helping someone write an **action** for **NordvikManager**, a web app for tabletop RPGs: the GM runs a server, players join in the browser. An action is a list of steps the GM's server runs: roll dice, ask a player to pick tokens, change a property, post to chat, put a marker on the map. The person will paste what you write into the game. Follow this file. **Never guess a step, field, hook or token. If it isn't here, it doesn't exist:** say so and suggest a way with the steps that do.
 
-Full docs: https://nordvikmanager.pl/addon-guide/actions/overview
-Step reference: https://nordvikmanager.pl/addon-guide/actions/steps
-Building a whole addon (cards, themes, several actions shipped together): https://nordvikmanager.pl/ai/AGENTS.md
+Full docs: https://nordvikmanager.xyz/addon-guide/actions/overview
+Step reference: https://nordvikmanager.xyz/addon-guide/actions/steps
+Building a whole addon (cards, themes, several actions shipped together): https://nordvikmanager.xyz/ai/AGENTS.md
 
 ## 1. What to give back
 
@@ -48,7 +48,7 @@ The paste checks the step types and refuses unknown ones, naming them. If the us
   - Write names exactly; a miss gives empty text. Tokens are filled in once: a value is never read as tokens again. There is no `%v:` or `%dto:`.
 - **Where a token's stats live:** on its card. Property steps take `Of`: empty (the entity in `ParentId`), `tokenCard` (the card of the token in `ParentId`), `map`, `game`. So a token's HP is `GetPropertyValue` with `ParentId: "%target.id%"`, `Of: "tokenCard"`, `PropertyName: "hp"`. Property names depend on the game's sheets: **ask the user** what they're called (`hp`, `HP`, `hit_points`…) instead of guessing.
 - **Conditions** (If): .NET `DataTable` expressions. `=`, `<>`, `<`, `>`, `<=`, `>=`, `AND`, `OR`, `NOT`, `+ - * / %`; text in single quotes: `'%ChatCommand%' = 'cast'`. Functions: only `IIF`, `LEN`, `ISNULL`, `SUBSTRING`, `TRIM`, `CONVERT`.
-- **Calculations:** one **RunScript** step (JavaScript), not long chains of steps. `vars` holds the variables; return an object and each of its fields becomes a variable. E.g. `"Script": "return { half: Math.floor(vars.damage / 2) };"`. Limits: 5 s, 200 `game` calls, 16 MB, no network, no files, no `eval`. Scripts can act through `game`: `find(what, options)`, `getProperty(id, name, fallback)`, `setProperty(id, name, value)`, `roll(formula)`, `chat(text, { title, to })`, `log`, `moveElement`, `updateElement`, `deleteElement`, `spawnToken`, `showMarker`, `addElement`, `createCard`, `step(type, data)`. They run as the system and can't ask players. Docs: https://nordvikmanager.pl/addon-guide/actions/run-script
+- **Calculations:** one **RunScript** step (JavaScript), not long chains of steps. `vars` holds the variables; return an object and each of its fields becomes a variable. E.g. `"Script": "return { half: Math.floor(vars.damage / 2) };"`. Limits: 5 s, 200 `game` calls, 16 MB, no network, no files, no `eval`. Scripts can act through `game`: `find(what, options)`, `getProperty(id, name, fallback)`, `setProperty(id, name, value)`, `roll(formula)`, `chat(text, { title, to })`, `log`, `moveElement`, `updateElement`, `deleteElement`, `spawnToken`, `showMarker`, `addElement`, `createCard`, `step(type, data)`. They run as the system and can't ask players. Docs: https://nordvikmanager.xyz/addon-guide/actions/run-script
 - **Blocks:** If's `Then` / `Else` and ForEach's `Do` hold their steps inline and share the action's variables (what they set is there after them). **Exit** in a block stops the whole action. **ExecuteAction** runs another action on a *copy* of the variables: use it only for an action several others share.
 
 ## 3. Patterns
@@ -85,7 +85,7 @@ The `hook` number. A hooked action runs every time it happens, only while switch
 | 20 / 21 / 22 | Card Added / Updated / Deleted | `Data`, `Player` | |
 | 23 | Turn Changed | `Data` (`mapId`, `round`, `currentEntryId`, `elementId`: the token whose turn it is) | |
 
-Hooks 1 (Install) and 2 (Uninstall) are for addons only. Read inside `Data` with a path: `%Data.id%`. Docs: https://nordvikmanager.pl/addon-guide/actions/hooks
+Hooks 1 (Install) and 2 (Uninstall) are for addons only. Read inside `Data` with a path: `%Data.id%`. Docs: https://nordvikmanager.xyz/addon-guide/actions/hooks
 
 ## 5. Steps
 
