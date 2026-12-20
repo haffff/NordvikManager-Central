@@ -4,6 +4,7 @@ const db = require('../db/database');
 const config = require('../config/config');
 const signaling = require('./signalingService');
 const logger = require('../logger');
+const emailConfirmation = require('./emailConfirmation');
 
 const DAY_MS = 86400000;
 const CLEANUP_INTERVAL_MS = 3600000;
@@ -62,10 +63,11 @@ function runCleanup(now = new Date(), { sessionExpiryDays = config.sessionExpiry
     refreshTokens: pruneRefreshTokens(now),
     invites: pruneInvites(now),
     passwordResets: prunePasswordResets(now),
+    emailConfirmations: emailConfirmation.prune(now),
     sessions: pruneSessions(now, sessionExpiryDays),
   };
-  if (result.refreshTokens || result.invites || result.passwordResets || result.sessions) {
-    logger.info(`[cleanup] removed refreshTokens=${result.refreshTokens} invites=${result.invites} passwordResets=${result.passwordResets} sessions=${result.sessions} (session expiry ${sessionExpiryDays || 'off'} days)`);
+  if (result.refreshTokens || result.invites || result.passwordResets || result.emailConfirmations || result.sessions) {
+    logger.info(`[cleanup] removed refreshTokens=${result.refreshTokens} invites=${result.invites} passwordResets=${result.passwordResets} emailConfirmations=${result.emailConfirmations} sessions=${result.sessions} (session expiry ${sessionExpiryDays || 'off'} days)`);
   }
   return result;
 }

@@ -174,7 +174,7 @@ function renderUsers(users, total, page) {
   tbody.innerHTML = users.map((u) => `
     <tr data-id="${escHtml(u.id)}" data-name="${escHtml(u.userName)}">
       <td><strong>${escHtml(u.userName)}</strong>${isSelf(u.id) ? ' <span class="badge badge-dim">you</span>' : ''}${u.nickname ? `<br><span style="color:var(--text-dim); font-size:.8rem">${escHtml(u.nickname)}</span>` : ''}</td>
-      <td>${u.email ? escHtml(u.email) : '<span style="color:var(--text-dim)">—</span>'}</td>
+      <td>${emailCell(u)}</td>
       <td>
         ${u.admin
           ? '<span class="badge badge-gold">Admin</span>'
@@ -221,6 +221,15 @@ function renderUsers(users, total, page) {
   });
 
   renderUsersPagination(total, page);
+}
+
+// The address in use, then one waiting for its owner to open the mailed link.
+function emailCell(u) {
+  const dim = (text) => `<span style="color:var(--text-dim); font-size:.8rem">${text}</span>`;
+  const lines = [];
+  if (u.email) lines.push(escHtml(u.email) + (u.emailConfirmed ? '' : ` ${dim('not confirmed')}`));
+  if (u.pendingEmail && u.pendingEmail !== u.email) lines.push(dim(`${escHtml(u.pendingEmail)} waiting`));
+  return lines.join('<br>') || dim('—');
 }
 
 function renderUsersPagination(total, page) {

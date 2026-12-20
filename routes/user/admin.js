@@ -57,7 +57,7 @@ router.post(
     if (email && userService.emailTaken(email)) return res.status(409).json({ error: "This email address is already used by another account." });
 
     const passwordHash = await authService.hashPassword(password);
-    const { id } = userService.create({ username: userName, email, passwordHash, isAdmin: !!isAdmin });
+    const { id } = userService.create({ username: userName, email, emailConfirmed: true, passwordHash, isAdmin: !!isAdmin });
     res.status(201).json({ id });
   }
 );
@@ -79,6 +79,7 @@ router.post(
     const user = userService.update(userID, {
       username: userName,
       email: email === undefined ? undefined : email || null,
+      emailConfirmed: true,
       nickname: nickname === undefined ? undefined : nickname || null,
     });
     res.json(userService.toAdminListItem(user));

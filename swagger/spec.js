@@ -482,6 +482,25 @@ const spec = {
       },
     },
 
+    '/api/user/account/email/resend': {
+      post: {
+        tags: ['Account'],
+        summary: 'Mail the confirmation link again',
+        description: 'For the address waiting, or the one in use if it was never confirmed. At most 3 mails a day to one address.',
+        responses: { 200: { description: '{ email, emailConfirmed, pendingEmail }' }, 404: { description: 'This server sends no mail' }, 409: { description: 'Nothing to confirm' }, 429: { description: 'No more mails today' } },
+      },
+    },
+
+    '/api/user/confirmemail': {
+      post: {
+        tags: ['Account'],
+        summary: 'Confirm an email with a mailed token (no auth)',
+        description: 'The link (PUBLIC_URL/profile/confirm#token=...) is good for 48 hours, once, and only the newest one works.',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['token'], properties: { token: { type: 'string' } } } } } },
+        responses: { 200: { description: '{ userName, email }' }, 400: { description: 'Invalid or expired token' }, 409: { description: 'Another account confirmed this address' } },
+      },
+    },
+
     '/api/user/account/delete': {
       post: {
         tags: ['Account'],

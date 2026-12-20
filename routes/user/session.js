@@ -5,6 +5,7 @@ const { body } = require('express-validator');
 
 const config = require('../../config/config');
 const authService = require('../../services/authService');
+const emailConfirmation = require('../../services/emailConfirmation');
 const inviteService = require('../../services/inviteService');
 const signupGuard = require('../../services/signupGuard');
 const userService = require('../../services/userService');
@@ -122,7 +123,8 @@ router.post(
     if (userService.nameTaken(UserName)) {
       return res.status(409).json({ error: "This username is already taken. Please choose another." });
     }
-    if (email && userService.emailTaken(email)) {
+    const confirming = !!email && emailConfirmation.enabled();
+    if (email && userService.emailTaken(email, null, { confirmedOnly: confirming })) {
       return res.status(409).json({ error: "This email address is already used by another account." });
     }
 
@@ -131,7 +133,7 @@ router.post(
     // Another registration may have run meanwhile: the invite's place and the account are
     // taken together, or neither is.
     const created = userService.create(
-      { username: UserName, email, passwordHash },
+      { username: UserName, email: confirming ? null : email, passwordHash },
       {
         beforeInsert: () => {
           if (!inviteRequired && signupGuard.dailyCapReached()) return 'cap';
@@ -147,7 +149,9 @@ router.post(
       return res.status(signupGuard.DAILY_CAP_ERROR.status).json({ error: signupGuard.DAILY_CAP_ERROR.error });
     }
 
-    signIn(req, res, 201, userService.findById(created.id));
+    // The address waits until its owner opens the link mailed to it.
+    const extra = confirming ? { pendingEmail: email, mailSent: emailConfirmation.request(created.id, email) } : {};
+    signIn(req, res, 201, userService.findById(created.id), { extra });
   }
 );
 

@@ -111,6 +111,8 @@ const config = Object.freeze({
     pass: process.env.SMTP_PASS || null,
     from: process.env.MAIL_FROM || null,
   }),
+  // Confirmation mails in 24 hours, all accounts together (services/emailConfirmation.js); 0 = no cap.
+  confirmMailsDailyLimit: parseInt(process.env.CONFIRM_MAILS_DAILY_LIMIT ?? '200', 10) || 0,
   publicUrl: (process.env.PUBLIC_URL || '').replace(/\/+$/, '') || null,
 
   // Whether registering needs an invite. Read on every call: the tests switch NO_INVITATION
