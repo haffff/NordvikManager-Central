@@ -89,8 +89,8 @@ server.listen(config.port, () => {
   logger.info(`NordvikManager Central Server listening on port ${config.port} [${config.nodeEnv}]`);
   // Prunes used refresh tokens, old invites and expired game sessions, now and hourly.
   startCleanup();
-  // Says in the log whether reset mails can be sent.
-  if (config.passwordRecoveryEnabled()) mailer.check();
+  // Says in the log whether mail can be sent, or what it misses.
+  mailer.check();
 });
 
 module.exports = { app, server };

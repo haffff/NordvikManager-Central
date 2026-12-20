@@ -90,6 +90,8 @@ const config = Object.freeze({
 
   // Optional log level override. If not set, defaults to 'debug' in development and 'info' in production.
   logLevel: process.env.LOG_LEVEL || null,
+  // The log also goes to this file (logger.js), relative to this server's folder; null = only the console.
+  logFile: process.env.LOG_FILE === 'off' ? null : path.resolve(__dirname, '..', process.env.LOG_FILE || 'logs/central.log'),
 
   // Built docs site (docs-site/build) served at /quickstart, /user-guide, /documentation and
   // /addon-guide. On the hosting, point it at the folder the docs deploy uploads to (DOCS_FTP_DIR).
