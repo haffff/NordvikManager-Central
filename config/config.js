@@ -68,6 +68,12 @@ const config = Object.freeze({
     urls: splitList(process.env.TURN_URLS),
     secret: process.env.TURN_SECRET || null,
     ttlSeconds: parseInt(process.env.TURN_TTL_SECONDS || '86400', 10),
+    // Credentials keep one username per window (services/iceServers.js), so coturn's
+    // user-quota holds; 0 gives a new one per request.
+    windowSeconds: parseInt(process.env.TURN_WINDOW_SECONDS || '3600', 10),
+    // TURN only for a request naming a session the user is in; off while older clients
+    // (which name none) are about.
+    requireSession: process.env.TURN_REQUIRE_SESSION === 'true',
   },
 
   // Lowest GM backend protocol version allowed to start a session (see services/protocol.js).

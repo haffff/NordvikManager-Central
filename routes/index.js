@@ -7,7 +7,9 @@ const { createAddonsRouter } = require('./addons');
 const { createReleasesRouter } = require('./releases');
 const config = require('../config/config');
 const auth = require('../middleware/auth');
-const { buildIceServers } = require('../services/iceServers');
+const { buildIceServers, turnAllowed } = require('../services/iceServers');
+const gameSessionService = require('../services/gameSessionService');
+const signalingService = require('../services/signalingService');
 
 function mountRoutes(app) {
   app.use('/api/user', userRouter);
@@ -37,9 +39,22 @@ function mountRoutes(app) {
   });
 
   // Full ICE config incl. short-lived TURN credentials. Authenticated, unlike /api/meta,
-  // so the relay is only usable by logged-in users.
+  // so the relay is only usable by logged-in users, and only for a game they are in
+  // (?sessionId=, see turnAllowed); others get STUN alone, still a 200.
   app.get('/api/ice-servers', auth, (req, res) => {
-    const result = buildIceServers({ stunServers: config.stunServers, turn: config.turn, userId: req.user.id });
+    const sessionId = req.query.sessionId;
+    if (sessionId !== undefined && (typeof sessionId !== 'string' || sessionId.length > 100))
+      return res.status(400).json({ error: 'sessionId must be given once, at most 100 characters.' });
+
+    const withTurn = turnAllowed({
+      userId: req.user.id,
+      sessionId,
+      requireSession: config.turn.requireSession,
+      getSession: gameSessionService.getSessionById,
+      isMember: gameSessionService.isMember,
+      isGmConnected: signalingService.isGmAlreadyConnected,
+    });
+    const result = buildIceServers({ stunServers: config.stunServers, turn: config.turn, userId: req.user.id, withTurn });
     res.set('Cache-Control', 'no-store');
     res.json(result);
   });
