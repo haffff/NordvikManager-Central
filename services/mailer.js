@@ -30,12 +30,25 @@ function setTransport(t) {
   transport = t;
 }
 
+/** The settings mail can't do without that aren't set. */
+function missingSettings() {
+  const needed = { SMTP_HOST: config.mail.host, MAIL_FROM: config.mail.from, PUBLIC_URL: config.publicUrl };
+  return Object.keys(needed).filter((name) => !needed[name]);
+}
+
 /**
  * Connects and signs in to the mail server without sending anything, at startup: a wrong
- * setting shows in the log then, not when someone waits for a reset mail. Never throws.
+ * setting shows in the log then, not when someone waits for a reset mail. With mail off, says which settings
+ * it misses. Never throws.
  */
 async function check() {
-  const { host, port } = config.mail;
+  const { host, port, user, from } = config.mail;
+  const missing = missingSettings();
+  if (missing.length) {
+    // Some are set: mail is wanted, so it's a mistake rather than a choice.
+    logger[host || user || from ? 'warn' : 'info'](`[mail] off: ${missing.join(', ')} not set, so no password reset or email confirmation`);
+    return false;
+  }
   try {
     await getTransport().verify();
     logger.info(`[mail] password recovery is on: ${host}:${port} accepts mail`);
