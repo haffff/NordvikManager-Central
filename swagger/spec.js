@@ -170,7 +170,7 @@ const spec = {
         description: "Fetched from ADDON_REGISTRY_URL and cached for 10 minutes. 502 when it can't be read and nothing is cached.",
         security: [],
         responses: {
-          200: { description: '{ categories: [{ key, name, description }], addons: [{ key, name, description, version, author, license, repositoryUrl, releaseUrl, readme, categories, dependencies }] }' },
+          200: { description: '{ categories: [{ key, name, description }], addons: [{ key, name, description, version, minAppVersion, author, license, repositoryUrl, releaseUrl, readme, categories, dependencies }] }' },
           502: { description: "The registry couldn't be read" },
         },
       },

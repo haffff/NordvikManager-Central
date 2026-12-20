@@ -468,7 +468,7 @@ Every step there is, with its arguments. Arguments are text and take tokens unle
 - `Player`: Player to send the command to. Pick one, or type a name / ID / %variable%. Leave empty to broadcast to all — beware duplicated client-side effects (e.g. token creation) if every connected client would run the same command.
 - `Data`: JSON data to pass as the command's payload. Supports %variable% substitution — embed object/array variables unquoted since they're already valid JSON.
 
-**SendChat**: Sends a formatted message to the game chat. Use Template='Roll' after a RollDice step to display a styled roll card, 'BigNumber' for a large value, or 'Text' for a plain message.
+**SendChat**: Sends a formatted message to the game chat. Use Template='Roll' after a RollDice step to display a styled roll card, 'BigNumber' for a large value, or 'Text' for a plain message. It can carry a button that runs another action.
 
 - `Template`: Template type: 'Roll', 'BigNumber', or 'Text'.
 - `RollVariable` (only for Template Roll): Variable name (without %) holding the RollDefinition from a previous RollDice step.
@@ -478,6 +478,9 @@ Every step there is, with its arguments. Arguments are text and take tokens unle
 - `Color`: Background colour of the chat card (CSS colour, e.g. '#1a1a2e'). Leave empty for default.
 - `BorderColor`: Border colour of the chat card (CSS colour, e.g. '#e94560'). Leave empty for default.
 - `Player`: Whisper: send only to this player (name / ID / %variable%). The message is not stored in chat history. Leave empty to post to everyone.
+- `FollowUpActionName`: Name of an action to offer as a button under the message (e.g. 'dnd5e/roll_damage'). Leave empty for no button. Whoever clicks it runs the action, if they may.
+- `FollowUpActionLabel`: Label shown on the follow-up button. Supports %variable% substitution.
+- `FollowUpActionArgs`: Arguments baked into the follow-up button, sent as-is when clicked. One 'name=value' per line, supports %variable% substitution.
 
 **ShowView**: Shows a view (hidden UI panel/card) to a specific player or broadcasts it to all players.
 
