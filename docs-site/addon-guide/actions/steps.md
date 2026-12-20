@@ -325,7 +325,7 @@ Supported notation:
 
 | Step | What it does | Arguments |
 |---|---|---|
-| **SendChat** | Posts a card to chat: `Text`, `BigNumber`, or `Roll` (after a RollDice) | `Template`, `Title`, `Message`, `Number`, `RollVariable`, `Color`, `BorderColor`, `Player` |
+| **SendChat** | Posts a card to chat: `Text`, `BigNumber`, or `Roll` (after a RollDice) | `Template`, `Title`, `Message`, `Number`, `RollVariable`, `Color`, `BorderColor`, `Player`, `FollowUpActionName`, `FollowUpActionLabel`, `FollowUpActionArgs` |
 | **ShowView** | Shows a view (hidden panel) to one player or everyone | `ViewKey`, `Player`, `Data` |
 | **AddMenuItem** | Adds a menu entry that runs an action, in the menu named by `Location` (see [Menu locations](#menu-locations)) | `Name`, `UiName`, `Action`, `Location`, `OnlyTriggeringPlayer`, `GmOnly`, `SubMenuId`, `SubMenuName`, `ActionArgs` |
 | **AddToolbarButton** | Adds a button at the end of the main toolbar that runs an action, or with `MenuId` a dropdown menu | `Name`, `UiName`, `Action`, `OnlyTriggeringPlayer`, `GmOnly`, `MenuId`, `MenuName`, `ActionArgs` |
@@ -357,6 +357,10 @@ Anything else is refused in the player's browser and logged to its console.
 
 **SendChat → `Player`** (whisper): set a player's name, id or `%playerId%` to send the message to that
 player only. Whispers aren't saved in the chat history. Leave it empty to post to everyone.
+
+**SendChat → `FollowUpActionName`** (from 0.0.5): puts a button under the message, like RollDice's, e.g. *Roll
+damage* under "DC 15 Dexterity save". `FollowUpActionArgs` has one `name=value` per line, sent to the action
+when someone clicks. Whispers can carry one too. A player's click runs only an action they may run.
 
 **Who gets it** (AddMenuItem, AddToolbarButton, AddMapTool): every connected player, unless
 `OnlyTriggeringPlayer` (just the player who triggered the action, e.g. the one whose game just loaded) or

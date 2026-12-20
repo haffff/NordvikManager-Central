@@ -30,6 +30,7 @@ The addon's own description, at the root of the zip:
 | `key` | Required. Lowercase letters and digits only. It prefixes the addon's resources (`dnd5e_index.html`) and actions (`dnd5e/roll_attribute`), so never change it after release. |
 | `name` | Letters, digits, spaces and `- ( ) . , : ' &`. |
 | `version` | Semantic version, e.g. `1.2.0`. **Raise it with every release**, so games can tell they're out of date. |
+| `minAppVersion` | Optional. The lowest NordvikManager version the addon works on, e.g. `0.0.5`. Set it when you use a step, argument or Card API member that's new in that version. An older server refuses to install or update the addon and says which version it needs (servers before 0.0.5 ignore this field). |
 | `network` | Where the addon's code connects outside NordvikManager: `{}` for nowhere; `"hosts": ["https://api.example.com"]` for fixed origins (scheme, host and port, no path or wildcard); `"userHosts": "Your Trilium server's address"` when it also connects to an address the user enters. The GM sees it before installing. Cards may then reach only listed hosts the GM allows, and Send Request / Download Resource only listed hosts (any public host with `userHosts`). The release workflow refuses a release without it, or with an action whose literal address isn't listed. Leave it out and the addon keeps the old rules but shows as "Doesn't say what it connects to". |
 | `dependencies` | Optional: `[{ "key": "dnd5e", "version": "0.0.4" }]`. Addons from the registry, or `basics`, which ships with every server; they're installed first, and their install actions run before yours. `version` is the lowest version that works (`0.0.5` and `0.1.0` satisfy `0.0.4`); leave it out for any version. An older installed copy is updated, and if the registry's newest release is still too old the install stops before changing the game. Addons can't depend on each other in a circle, and an addon others depend on can't be uninstalled until they are. |
 
@@ -55,9 +56,9 @@ in three steps:
 
 Templates refer to those files as `<key>_<card project>.js`, for example `dnd5e_dnd5e-nordvikcard.js`.
 
-To try it, install `packed.zip` in *Addons → Addons*, on the **Install** tab. To try a new build of an
-addon that's already installed, uninstall it first (**Installed** tab); installing a file never replaces
-an installed addon.
+To try it, install `packed.zip` in *Addons → Addons*, on the **Install** tab. If the game already has
+the addon, the file replaces it, whatever its version, like an update. Before 0.0.5 an installed addon was
+kept, so it had to be uninstalled first (**Installed** tab).
 
 :::warning[Don't commit build output]
 `packed/`, `packed.zip` and each card's `dist/` are build output. Keep them out of git.

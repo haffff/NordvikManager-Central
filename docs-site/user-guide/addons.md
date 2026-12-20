@@ -24,7 +24,7 @@ The menu has three groups: **Addons** (installing), **Views** (templates and vie
   - **Enabled** switches it off without removing it. Addons that need it may not work while it's off; you get a warning naming them.
   - **Update** installs the newest version, along with newer versions of anything it needs.
   - **Uninstall** removes it. An addon other addons need can't be uninstalled until they are.
-- **Install:** **Install from file** (drop the addon's `.zip`) or **Install from URL**.
+- **Install:** **Install from file** (drop the addon's `.zip`; if the game already has the addon, the file replaces it) or **Install from URL**.
 
 Everyone can look through the same addons, with their readmes, on the public [addons page](/addons).
 

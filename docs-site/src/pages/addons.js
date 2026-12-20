@@ -75,6 +75,7 @@ function AddonPage({ addon, categories }) {
       <dl className={styles.meta}>
         {addon.author && <><dt>Author</dt><dd>{addon.author}</dd></>}
         {addon.license && <><dt>License</dt><dd>{addon.license}</dd></>}
+        {addon.minAppVersion && <><dt>Needs</dt><dd>NordvikManager {addon.minAppVersion} or newer</dd></>}
         <dt>Key</dt><dd><code>{addon.key}</code></dd>
         {addon.repositoryUrl && <><dt>Source</dt><dd><a href={addon.repositoryUrl} target="_blank" rel="noopener noreferrer">{addon.repositoryUrl.replace(/^https:\/\//, '')}</a></dd></>}
       </dl>
