@@ -13,7 +13,7 @@ title: Inviting players
 
 {/* SCREENSHOT: img/invite-link.png — The game settings dialog with the Player Invite Link field and its copy button. */}
 
-The link looks like `https://nordvikmanager.pl/client/?game=<session id>`.
+The link looks like `https://nordvikmanager.xyz/client/?game=<session id>`.
 - **One link for the whole group:** everyone uses the same link, and it doesn't expire.
 - **Password-protected game:** the link also makes the player's browser ask for the password. Send the password separately, not in the same message as the link.
 

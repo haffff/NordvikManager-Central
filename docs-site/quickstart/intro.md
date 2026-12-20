@@ -24,7 +24,7 @@ From nothing to a running game in a few minutes. For the details, see the [User 
 
 1. **Open** the invite link your GM sent.
 2. **Register** (or log in).
-3. You're in. Next time, go to [nordvikmanager.pl/client](https://nordvikmanager.pl/client), log in, and choose **Join** on the game.
+3. You're in. Next time, go to [nordvikmanager.xyz/client](https://nordvikmanager.xyz/client), log in, and choose **Join** on the game.
 
 {/* SCREENSHOT: img/quickstart-player.png — A player's view after joining. */}
 

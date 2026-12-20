@@ -13,7 +13,7 @@ Nordvik Manager runs in the browser. Who needs what:
 | **Opens** | `http://localhost:8213` on that computer | The invite link the GM sends |
 | **Account** | A Nordvik Manager account | A Nordvik Manager account |
 
-**The GM's computer hosts the game.** Maps, tokens, cards, chat history and uploaded files are stored on it. Players' browsers connect straight to it, so you don't need port forwarding or a public address. The Nordvik Manager central server (nordvikmanager.pl) only handles accounts and introduces players' browsers to the GM's server. Game data doesn't go through it. The exception: when a network blocks direct connections, the connection is relayed through a TURN server, still encrypted end to end.
+**The GM's computer hosts the game.** Maps, tokens, cards, chat history and uploaded files are stored on it. Players' browsers connect straight to it, so you don't need port forwarding or a public address. The Nordvik Manager central server (nordvikmanager.xyz) only handles accounts and introduces players' browsers to the GM's server. Game data doesn't go through it. The exception: when a network blocks direct connections, the connection is relayed through a TURN server, still encrypted end to end.
 
 With the [browser version](./browser-version.md), the GM's browser tab is the host instead: the games are kept in that browser, and the same holds for the tab as for the server.
 

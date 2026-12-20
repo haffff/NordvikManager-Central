@@ -31,8 +31,8 @@ test('renders markdown and resolves relative images and links against the readme
 });
 
 test('links open in a new tab; raw HTML stays text; unsafe links and images are dropped', () => {
-  const html = lib.renderReadme('[site](https://nordvikmanager.pl) <script>x()</script> [bad](javascript:alert(1)) ![bad](data:image/png;base64,AA)', SOURCE);
-  assert.match(html, /<a href="https:\/\/nordvikmanager\.pl\/?" target="_blank" rel="noopener noreferrer">site<\/a>/);
+  const html = lib.renderReadme('[site](https://nordvikmanager.xyz) <script>x()</script> [bad](javascript:alert(1)) ![bad](data:image/png;base64,AA)', SOURCE);
+  assert.match(html, /<a href="https:\/\/nordvikmanager\.xyz\/?" target="_blank" rel="noopener noreferrer">site<\/a>/);
   assert.doesNotMatch(html, /<script/);
   assert.doesNotMatch(html, /href="javascript/);
   assert.doesNotMatch(html, /src="data:/);
