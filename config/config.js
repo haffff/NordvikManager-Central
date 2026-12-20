@@ -105,7 +105,8 @@ const config = Object.freeze({
   mail: Object.freeze({
     host: process.env.SMTP_HOST || null,
     port: parseInt(process.env.SMTP_PORT || '587', 10),
-    secure: process.env.SMTP_SECURE === 'true',
+    // Port 465 speaks TLS from the start: on there unless SMTP_SECURE says otherwise.
+    secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE === 'true' : process.env.SMTP_PORT?.trim() === '465',
     user: process.env.SMTP_USER || null,
     pass: process.env.SMTP_PASS || null,
     from: process.env.MAIL_FROM || null,

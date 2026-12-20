@@ -93,11 +93,15 @@ function queryInt(name, { label = name, min, max } = {}) {
 }
 
 /**
- * An optional email field: empty means none. Normalized the validator's default way on
- * purpose: Gmail's dots and any provider's +tags reach the same inbox, so they count as
- * one address (one inbox can't make many accounts), and mail to the normalized address
- * still arrives.
+ * How an email is normalized, when stored and when looked up. Gmail's dots and the +tags of
+ * the providers that have them reach the same inbox, so they count as one address (one
+ * inbox can't make many accounts), and mail to the normalized address still arrives. Not so
+ * for Yahoo: in name-tag@yahoo.com (a disposable address) "name" is no mailbox of its
+ * owner's, and may be someone else's, who would get the password reset mail.
  */
+const EMAIL_NORMALIZATION = { yahoo_remove_subaddress: false };
+
+/** An optional email field: empty means none. Normalized (EMAIL_NORMALIZATION). */
 function emailField(name = 'email') {
   return body(name)
     .optional({ values: 'falsy' })
@@ -105,7 +109,7 @@ function emailField(name = 'email') {
     .trim()
     .isLength({ max: 254 }).withMessage('Email must be at most 254 characters.').bail()
     .isEmail().withMessage('Email is not a valid email address.').bail()
-    .normalizeEmail();
+    .normalizeEmail(EMAIL_NORMALIZATION);
 }
 
 /** A username: letters, digits and underscores, at most 100. */
@@ -138,6 +142,7 @@ module.exports = {
   queryId,
   boolField,
   queryInt,
+  EMAIL_NORMALIZATION,
   emailField,
   usernameField,
   newPasswordField,

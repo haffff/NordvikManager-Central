@@ -2,7 +2,6 @@
 
 const express = require('express');
 const { body } = require('express-validator');
-const { rateLimit } = require('express-rate-limit');
 
 const config = require('../../config/config');
 const authService = require('../../services/authService');
@@ -18,29 +17,12 @@ const {
   bodyText,
   queryText,
 } = require('../../middleware/validate');
+const { loginLimiter, createRegisterLimiters } = require('./limits');
 const { REFRESH_COOKIE, clearAuthCookies, sendTokens, signIn } = require('./tokens');
 
 // Signing in and out, refreshing, and registering.
 
 const router = express.Router();
-
-// Only failed logins count: someone who logs in and out a lot isn't guessing.
-const loginLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 10,
-  standardHeaders: true,
-  legacyHeaders: false,
-  skipSuccessfulRequests: true,
-  message: { error: 'Too many failed sign-in attempts from your address. Please wait 15 minutes and try again.' },
-});
-
-const registerLimiter = rateLimit({
-  windowMs: 60 * 60 * 1000,
-  limit: 5,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: 'Too many registrations from your address. Please wait an hour and try again.' },
-});
 
 // POST /api/user/login
 router.post(
@@ -105,7 +87,7 @@ router.post('/refresh', (req, res) => {
 // POST /api/user/register
 router.post(
   '/register',
-  registerLimiter,
+  createRegisterLimiters(),
   [
     usernameField('UserName'),
     newPasswordField('password'),

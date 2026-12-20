@@ -18,6 +18,7 @@ const { mountApiNotFound } = require('./middleware/notFound');
 const { applyRequestLimits } = require('./middleware/requestLimits');
 const { startCleanup } = require('./services/cleanupService');
 const logger = require('./logger');
+const mailer = require('./services/mailer');
 
 // Run DB migrations before anything else
 runMigration();
@@ -88,6 +89,8 @@ server.listen(config.port, () => {
   logger.info(`NordvikManager Central Server listening on port ${config.port} [${config.nodeEnv}]`);
   // Prunes used refresh tokens, old invites and expired game sessions, now and hourly.
   startCleanup();
+  // Says in the log whether reset mails can be sent.
+  if (config.passwordRecoveryEnabled()) mailer.check();
 });
 
 module.exports = { app, server };
