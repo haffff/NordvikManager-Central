@@ -3,7 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const { parseTrustProxy } = require('../config/trustProxy');
 
 test('production trusts one proxy hop by default, development none', () => {

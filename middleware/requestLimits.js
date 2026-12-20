@@ -1,7 +1,7 @@
 'use strict';
 
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const logger = require('../logger');
 
 // How much one request may make the server read, and how many API requests one client

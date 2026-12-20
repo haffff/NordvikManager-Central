@@ -8,7 +8,7 @@ const authService = require('../services/authService');
 const config = require('../config/config');
 const sessionService = require('../services/gameSessionService');
 const signalingService = require('../services/signalingService');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const logger = require('../logger');
 
 const router = express.Router();
