@@ -482,6 +482,16 @@ const spec = {
       },
     },
 
+    '/api/user/settrusted': {
+      post: {
+        tags: ['Account'],
+        summary: 'Let an account create games, or refuse it (admin)',
+        description: 'true: also without a confirmed email. false: never, and no TURN for its games.',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['userID', 'trusted'], properties: { userID: { type: 'string' }, trusted: { type: 'boolean' } } } } } },
+        responses: { 200: { description: 'Saved' }, 403: { description: 'Not an admin' }, 404: { description: 'User not found' } },
+      },
+    },
+
     '/api/user/account/email/resend': {
       post: {
         tags: ['Account'],
@@ -699,7 +709,7 @@ const spec = {
                   name: { type: 'string', maxLength: 200 },
                   summary: { type: 'string', maxLength: 500 },
                   description: { type: 'string', maxLength: 5000 },
-                  image: { type: 'string', description: 'Cover image as a data URL' },
+                  image: { type: 'string', description: 'Cover image as a data URL. Over 2 MB it is ignored, the stored one stays, and the answer has a `warning`' },
                   isPublic: { type: 'boolean', default: false },
                   password: { type: 'string', maxLength: 128, description: 'Optional. Replaces the game password (and makes the game password-protected); left out, the stored one is kept.' },
                 },
@@ -711,7 +721,7 @@ const spec = {
           200: { description: 'Session updated', content: { 'application/json': { schema: { $ref: '#/components/schemas/GameSession' } } } },
           400: { description: 'Validation error' },
           401: { description: 'Not authenticated' },
-          403: { description: 'Not the owner, or public games are not allowed on this server' },
+          403: { description: 'Not the owner, public games are not allowed on this server, or the account may not make a game public ({ error, code })' },
           404: { description: 'Session not found' },
         },
       },
@@ -732,7 +742,7 @@ const spec = {
                   name: { type: 'string', maxLength: 200 },
                   summary: { type: 'string', maxLength: 500 },
                   description: { type: 'string', maxLength: 5000 },
-                  image: { type: 'string', description: 'Base64 image data' },
+                  image: { type: 'string', description: 'Cover image as a data URL. Over 2 MB it is left out, and the answer has a `warning`' },
                   passwordRequired: { type: 'boolean', default: false },
                   password: { type: 'string', format: 'password' },
                   isPublic: { type: 'boolean', default: false, description: 'List this session in the public game browser. Requires ALLOW_PUBLIC_GAMES to be enabled on the server.' },
@@ -745,7 +755,9 @@ const spec = {
           201: { description: 'Session created', content: { 'application/json': { schema: { $ref: '#/components/schemas/GameSession' } } } },
           400: { description: 'Validation error' },
           401: { description: 'Not authenticated' },
-          403: { description: 'Public games are not allowed on this server' },
+          403: { description: 'Public games are not allowed on this server, or the account may not create games: { error, code }, code confirm_email, not_trusted or hosting_blocked' },
+          409: { description: 'The account has MAX_GAMES_PER_ACCOUNT games (code too_many_games)' },
+          429: { description: 'MAX_NEW_GAMES_PER_DAY reached (code too_many_new_games)' },
         },
       },
     },

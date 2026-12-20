@@ -73,11 +73,12 @@ test('buildIceServers leaves TURN out when the caller may not use it', () => {
 test('turnAllowed: the owner, or a member while the GM is connected; without a session, the setting', () => {
   const sessions = { s1: { id: 's1', owner_id: 'gm' } };
   const members = new Set(['s1:player']);
-  const check = (userId, sessionId, { gmConnected = true, requireSession = false } = {}) => turnAllowed({
+  const check = (userId, sessionId, { gmConnected = true, requireSession = false, mayHost = () => true } = {}) => turnAllowed({
     userId, sessionId, requireSession,
     getSession: (id) => sessions[id],
     isMember: (sid, uid) => members.has(`${sid}:${uid}`),
     isGmConnected: () => gmConnected,
+    mayHost,
   });
 
   assert.equal(check('gm', 's1', { gmConnected: false }), true);
@@ -87,6 +88,14 @@ test('turnAllowed: the owner, or a member while the GM is connected; without a s
   assert.equal(check('gm', 'nope'), false);
   assert.equal(check('stranger', undefined), true);
   assert.equal(check('stranger', undefined, { requireSession: true }), false);
+
+  // Only the GM has to be allowed to run games, not who plays in one.
+  const onlyGm = { mayHost: (id) => id === 'gm' };
+  assert.equal(check('player', 's1', onlyGm), true);
+  assert.equal(check('player', undefined, onlyGm), false);
+  const nobody = { mayHost: () => false };
+  assert.equal(check('gm', 's1', nobody), false);
+  assert.equal(check('player', 's1', nobody), false);
 });
 
 test('buildIceServers is STUN only when TURN is not configured', () => {

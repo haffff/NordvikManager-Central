@@ -7,6 +7,7 @@ const { largeBody } = require('../middleware/requestLimits');
 const authService = require('../services/authService');
 const config = require('../config/config');
 const sessionService = require('../services/gameSessionService');
+const { hostingRefusal } = require('../services/hosting');
 const signalingService = require('../services/signalingService');
 const { rateLimit } = require('express-rate-limit');
 const logger = require('../logger');
@@ -35,8 +36,34 @@ const joinLimiterPerUser = rateLimit({
   keyGenerator: (req) => `user:${req.user.id}`,
 });
 
+// New games one account may add a day. Counted apart from the games themselves, so deleting
+// one doesn't make room for another.
+const newGamesLimiter = rateLimit({
+  windowMs: 24 * 60 * 60 * 1000,
+  limit: config.maxNewGamesPerDay,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: (req) => !config.maxNewGamesPerDay || req.user.isAdmin,
+  skipFailedRequests: true,
+  keyGenerator: (req) => `user:${req.user.id}`,
+  message: { error: `You can create ${config.maxNewGamesPerDay} games a day. Please try again tomorrow.`, code: 'too_many_new_games' },
+});
+
+// A bigger cover is left out instead of refusing the game: GM servers re-send a game's
+// details on every start, and one made before this limit must still start.
+const COVER_MAX_BYTES = 2 * 1024 * 1024;
+const COVER_WARNING = 'The cover image is over 2 MB, so it was left out of the games list. Choose a smaller one.';
+const coverTooBig = (image) => !!image && image.length > Math.ceil(COVER_MAX_BYTES / 3) * 4 + 100; // base64 and its prefix
+
+// Creating a game, or making one public, takes an account that may run games.
+function refuseHosting(req, res) {
+  const refusal = hostingRefusal(req.user.id);
+  if (refusal) res.status(403).json(refusal);
+  return !!refusal;
+}
+
 // What a game's listing may hold (addgame, updategame). The cover image is a data URL; its
-// size is bounded by the 10 MB body limit (middleware/requestLimits.js).
+// size is bounded by the 10 MB body limit (middleware/requestLimits.js) and COVER_MAX_BYTES.
 const gameFields = () => [
   bodyText('name', { label: "The game's name", max: 200 }),
   bodyText('summary', { label: 'The summary', optional: true, max: 500 }),
@@ -103,6 +130,9 @@ router.get('/publicgames', async (req, res) => {
 router.post(
   '/addgame',
   auth,
+  // Before reading a body of up to 10 MB.
+  (req, res, next) => { if (!refuseHosting(req, res)) next(); },
+  newGamesLimiter,
   // The cover image: read only for a logged-in user (middleware/requestLimits.js).
   largeBody,
   [
@@ -117,15 +147,19 @@ router.post(
       return res.status(403).json({ error: 'This server does not allow public games. Make the game private instead.' });
     }
 
+    const tooBig = coverTooBig(image);
     const session = await sessionService.createSession(req.user.id, {
       name,
       summary,
       description,
-      imageData: image || null,
+      imageData: tooBig ? null : image || null,
       passwordRequired: !!passwordRequired,
       password,
       isPublic: !!isPublic,
-    });
+    }, { maxGames: req.user.isAdmin ? 0 : config.maxGamesPerAccount });
+    if (!session) {
+      return res.status(409).json({ error: `An account can have ${config.maxGamesPerAccount} games. Delete one you no longer play to make room.`, code: 'too_many_games' });
+    }
     res.status(201).json({
       id: session.id,
       name: session.name,
@@ -136,6 +170,7 @@ router.post(
       isPublic: session.is_public === 1,
       ownerId: session.owner_id,
       createdAt: session.created_at,
+      ...(tooBig ? { warning: COVER_WARNING } : {}),
     });
   }
 );
@@ -159,11 +194,16 @@ router.post(
       return res.status(403).json({ error: 'This server does not allow public games. Make the game private instead.' });
     }
 
+    // One already public stays: its GM server sends this with every start.
+    if (isPublic && sessionService.getSessionById(sessionId)?.is_public === 0 && refuseHosting(req, res)) return;
+
+    const tooBig = coverTooBig(image);
     const result = await sessionService.updateSession(sessionId, req.user.id, req.user.isAdmin, {
       name,
       summary,
       description,
       imageData: image || null,
+      keepImage: tooBig,
       isPublic: !!isPublic,
       password: password || null,
     });
@@ -181,6 +221,7 @@ router.post(
       isPublic: session.is_public === 1,
       ownerId: session.owner_id,
       createdAt: session.created_at,
+      ...(tooBig ? { warning: COVER_WARNING } : {}),
     });
   }
 );

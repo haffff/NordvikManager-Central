@@ -148,7 +148,8 @@ async function loadUsers(page) {
   const q = userQuery ? `&q=${encodeURIComponent(userQuery)}` : '';
   const res = await api('GET', `/api/user/users?page=${page}${q}`);
   if (!res.ok) { $('users-tbody').innerHTML = '<tr><td colspan="5" class="loading">Failed to load.</td></tr>'; return; }
-  const { data, total } = await res.json();
+  const { data, total, newToday } = await res.json();
+  $('users-new').textContent = newToday ? `${newToday} new in the last 24 hours` : '';
   // The last row of a later page was deleted: show the page before it.
   if (!data.length && page > 1) { loadUsers(page - 1); return; }
   renderUsers(data, total, page);
@@ -178,7 +179,7 @@ function renderUsers(users, total, page) {
       <td>
         ${u.admin
           ? '<span class="badge badge-gold">Admin</span>'
-          : '<span class="badge badge-dim">User</span>'}
+          : `<span class="badge badge-dim">User</span> ${trustBadge(u)}`}
       </td>
       <td style="color:var(--text-dim); font-size:.8rem">${fmtDate(u.createdAt)}</td>
       <td>
@@ -191,6 +192,9 @@ function renderUsers(users, total, page) {
             ${isSelf(u.id) ? 'disabled title="You cannot change your own role"' : ''}>
             ${u.admin ? 'Revoke Admin' : 'Make Admin'}
           </button>
+          ${u.admin ? '' : `<button class="btn btn-ghost btn-sm trust-btn" data-id="${escHtml(u.id)}" data-trust="${!isTrusted(u)}">
+            ${isTrusted(u) ? 'Block Hosting' : 'Trust'}
+          </button>`}
           <button class="btn btn-ghost btn-sm reset-pw-btn"
             data-id="${escHtml(u.id)}" data-name="${escHtml(u.userName)}">
             Reset PW
@@ -213,6 +217,9 @@ function renderUsers(users, total, page) {
   tbody.querySelectorAll('.toggle-admin-btn').forEach((btn) => {
     if (!btn.disabled) btn.addEventListener('click', () => toggleAdmin(btn.dataset.id, btn.dataset.admin === 'true'));
   });
+  tbody.querySelectorAll('.trust-btn').forEach((btn) => {
+    btn.addEventListener('click', () => setTrusted(btn.dataset.id, btn.dataset.trust === 'true'));
+  });
   tbody.querySelectorAll('.reset-pw-btn').forEach((btn) => {
     btn.addEventListener('click', () => openResetModal(btn.dataset.id, btn.dataset.name));
   });
@@ -221,6 +228,24 @@ function renderUsers(users, total, page) {
   });
 
   renderUsersPagination(total, page);
+}
+
+// Trusted accounts may create games and use TURN for them (REQUIRE_TRUSTED_GM); one an
+// admin blocked never may.
+const isTrusted = (u) => u.trusted ?? u.emailConfirmed;
+
+function trustBadge(u) {
+  if (isTrusted(u)) return '<span class="badge badge-green" title="May create games">Trusted</span>';
+  return u.trusted === false
+    ? '<span class="badge badge-red" title="May not create games or use the relay">Hosting blocked</span>'
+    : '<span class="badge badge-dim" title="May create games only while REQUIRE_TRUSTED_GM is off">Not trusted</span>';
+}
+
+async function setTrusted(id, trusted) {
+  const res = await api('POST', '/api/user/settrusted', { userID: id, trusted });
+  if (!res.ok) { toast(await errorText(res, 'Failed'), 'err'); return; }
+  toast(trusted ? 'This account may create games.' : 'This account can no longer create games.', 'ok');
+  loadUsers(userPage);
 }
 
 // The address in use, then one waiting for its owner to open the mailed link.

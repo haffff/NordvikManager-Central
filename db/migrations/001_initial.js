@@ -54,6 +54,13 @@ function runMigration() {
     console.log('[migration] added ticket_generation column to users');
   }
 
+  // Accounts from before trust existed keep running their games.
+  if (!userColumns.some((c) => c.name === 'trusted')) {
+    db.prepare('ALTER TABLE users ADD COLUMN trusted INTEGER').run();
+    db.prepare('UPDATE users SET trusted = 1').run();
+    console.log('[migration] added trusted column to users, existing accounts are trusted');
+  }
+
   // Email confirmation. Addresses saved before it stay in use, as not confirmed.
   if (!userColumns.some((c) => c.name === 'pending_email')) {
     db.prepare('ALTER TABLE users ADD COLUMN email_confirmed_at TEXT').run();

@@ -60,6 +60,11 @@ const config = Object.freeze({
     .map((o) => o.trim()),
 
   allowPublicGames: process.env.ALLOW_PUBLIC_GAMES === 'true',
+  // Only trusted accounts may create games and get TURN for them (services/hosting.js).
+  requireTrustedGm: process.env.REQUIRE_TRUSTED_GM === 'true',
+  // Games one account may have, and may add in 24 hours; 0 = no limit. Admins have none.
+  maxGamesPerAccount: parseInt(process.env.MAX_GAMES_PER_ACCOUNT ?? '20', 10) || 0,
+  maxNewGamesPerDay: parseInt(process.env.MAX_NEW_GAMES_PER_DAY ?? '10', 10) || 0,
 
   // ICE servers handed to WebRTC peers. TURN is enabled only when TURN_URLS and TURN_SECRET are both set;
   // TURN_SECRET must match coturn's static-auth-secret (see coturn/turnserver.conf).

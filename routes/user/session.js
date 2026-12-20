@@ -149,6 +149,11 @@ router.post(
       return res.status(signupGuard.DAILY_CAP_ERROR.status).json({ error: signupGuard.DAILY_CAP_ERROR.error });
     }
 
+    // Someone with an invite is known to an administrator, so they may run games. On an open
+    // server the code isn't needed, but one that still has a place counts.
+    const invited = inviteRequired || (typeof inviteCode === 'string' && inviteService.tryConsumeInvite(inviteCode.trim()));
+    if (invited) userService.setTrusted(created.id, true);
+
     // The address waits until its owner opens the link mailed to it.
     const extra = confirming ? { pendingEmail: email, mailSent: emailConfirmation.request(created.id, email) } : {};
     signIn(req, res, 201, userService.findById(created.id), { extra });

@@ -129,6 +129,12 @@ function voidResetLinks(id) {
   db.prepare('UPDATE password_resets SET used = 1 WHERE user_id = ? AND used = 0').run(id);
 }
 
+/** Whether the user may run games: true, or false to refuse it (services/hosting.js). 404 if unknown. */
+function setTrusted(id, trusted) {
+  const { changes } = db.prepare("UPDATE users SET trusted = ?, updated_at = datetime('now') WHERE id = ?").run(trusted ? 1 : 0, id);
+  if (!changes) throw new UserError(404, 'User not found');
+}
+
 /** The address the user wants to use, until they confirm it; null = none. */
 function setPendingEmail(id, email) {
   db.prepare("UPDATE users SET pending_email = ?, updated_at = datetime('now') WHERE id = ?").run(email, id);
@@ -207,12 +213,13 @@ function list(page = 1, q = '') {
   const total = db.prepare(`SELECT COUNT(*) AS count FROM users ${filter}`).get(...filterArgs).count;
   const rows = db
     .prepare(
-      `SELECT id, username, email, email_confirmed_at, pending_email, is_admin, nickname, avatar_url, created_at
+      `SELECT id, username, email, email_confirmed_at, pending_email, is_admin, trusted, nickname, avatar_url, created_at
        FROM users ${filter} ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?`
     )
     .all(...filterArgs, PAGE_SIZE, offset);
   const data = rows.map(toAdminListItem);
-  return { data, page, total, count: data.length };
+  const newToday = db.prepare("SELECT COUNT(*) AS count FROM users WHERE created_at >= datetime('now', '-1 day')").get().count;
+  return { data, page, total, count: data.length, newToday };
 }
 
 /** The shape the admin panel's list uses. */
@@ -224,6 +231,7 @@ function toAdminListItem(u) {
     emailConfirmed: !!u.email_confirmed_at,
     pendingEmail: u.pending_email ?? null,
     admin: u.is_admin === 1,
+    trusted: u.trusted === null ? null : u.trusted === 1,
     nickname: u.nickname,
     avatarUrl: u.avatar_url,
     createdAt: u.created_at,
@@ -261,6 +269,7 @@ module.exports = {
   emailTaken,
   create,
   update,
+  setTrusted,
   setPendingEmail,
   confirmEmail,
   markEmailConfirmed,

@@ -6,6 +6,8 @@ CREATE TABLE IF NOT EXISTS users (
     pending_email TEXT COLLATE NOCASE,
     password_hash TEXT NOT NULL,
     is_admin     INTEGER NOT NULL DEFAULT 0,
+    -- May run games: 1 yes, 0 refused by an administrator, NULL undecided (services/hosting.js).
+    trusted      INTEGER,
     nickname     TEXT,
     avatar_url   TEXT,
     key_bindings TEXT NOT NULL DEFAULT '{}',

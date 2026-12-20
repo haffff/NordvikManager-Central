@@ -58,6 +58,7 @@ router.post(
 
     const passwordHash = await authService.hashPassword(password);
     const { id } = userService.create({ username: userName, email, emailConfirmed: true, passwordHash, isAdmin: !!isAdmin });
+    userService.setTrusted(id, true);
     res.status(201).json({ id });
   }
 );
@@ -130,6 +131,20 @@ router.post(
       return res.status(400).json({ error: "You can't change your own admin role. Ask another administrator." });
     }
     userService.setAdmin(userID, isAdmin);
+    res.sendStatus(200);
+  }
+);
+
+// POST /api/user/settrusted { userID, trusted }
+// Whether the user may create games and use TURN for them: true also without a confirmed
+// email, false never (services/hosting.js).
+router.post(
+  '/settrusted',
+  adminOnly,
+  [bodyId('userID', 'The user id (userID)'), boolField('trusted')],
+  validate,
+  (req, res) => {
+    userService.setTrusted(req.body.userID, req.body.trusted);
     res.sendStatus(200);
   }
 );
