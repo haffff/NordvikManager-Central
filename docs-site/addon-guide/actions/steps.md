@@ -9,6 +9,10 @@ Each step is `{ "Type": "<step>", "Data": { ...arguments } }`. All arguments are
 [tokens](./overview.md#tokens) unless noted. The action editor shows the same list, with a description for
 every argument and what each step stores.
 
+Steps that work on one kind of thing (a map, a battle map view) have an `Operation`: `Create`, `Update`,
+`Delete`, ... Its default is the first one, and each operation takes only its own arguments (the editor
+shows just those). Older steps that did one of these jobs still work: see [Replaced steps](#replaced-steps).
+
 ## Conditions
 
 *If* uses .NET `DataTable` expression syntax:
@@ -158,6 +162,11 @@ value and keeps it secret.
 
 Start such an action with *RequirePermission*: any player can fire an action by name.
 
+Steps that delete (Map, Battle Map View, Element, Card, Material, Folder, Template and Layout `Delete`) ask
+whoever started the action to confirm first: see [Stopping and errors](overview#stopping-and-errors). The
+answer is a person's, so it doesn't replace *RequirePermission*: a player can still say yes to an action that
+deletes what isn't theirs.
+
 ## Finding things
 
 **Find** looks things up in the game and stores what it found: a list, or with `First` a single one (or
@@ -201,7 +210,7 @@ players' cards). Check permissions with *RequirePermission* when that matters.
 
 ### Areas
 
-*Find*, *ShowMarker*, *AddElement* and *RequestPoint* describe an area the same way, so an area shown on
+*Find*, *ShowMarker*, *Element* `Add` and *RequestPoint* describe an area the same way, so an area shown on
 the map and the tokens found in it always match:
 
 | Argument | circle | rect | line | cone |
@@ -223,17 +232,26 @@ the map and the tokens found in it always match:
   light up, are in the player's colour too; a theme can set the default with the CSS variable
   `--nm-area-color`, else it is orange.
 
+*Element* `Add` has two more shapes, which aren't areas:
+
+- `image`: a picture from an image material (`ImageId`: its id or key), not a token. It's placed around `At` with its top-left corner on the nearest grid line, as
+  dragging snaps it: a 1×1 picture fills the square `At` is in.
+  `Width` / `Height` are in squares: give one and the other keeps the picture's proportions, give neither
+  and it keeps its own size in pixels. A picture whose size can't be read needs both.
+- `custom`: any [fabric.js](https://fabricjs.com/) object, as JSON in `Object`, e.g.
+  `{ "type": "ellipse", "rx": 80, "ry": 40, "fill": "#3366ff88" }`. It needs a `"type"`; `At`, if given,
+  sets its `left` / `top`. Its id, map and layer are the step's own. It's saved as given, as a player's
+  client could send it.
+
 ## Cards and resources
 
 | Step | What it does | Arguments |
 |---|---|---|
-| **CreateCard** | Creates a card from a template and stores its id. `Folder` (e.g. `Lore/Trilium`) puts it in that folder of the Cards panel (Templates, for a template), made if missing. `Key` gives the card a key (for a template made at runtime: cards made from it remember the key and find the template again in another game); if it's taken in the game, `_2`, `_3`, ... is added | `Name`, `TemplateId`, `Owner`, `IsTemplate`, `Key`, `Folder`, `Output` |
-| **DeleteCard** | Permanently deletes a card and its properties | `CardId` |
+| **Card** | `Create`s a card from a template and stores its id, or `Delete`s a card and its properties. `Folder` (e.g. `Lore/Trilium`) puts a new card in that folder of the Cards panel (Templates, for a template), made if missing. `Key` gives it a key (for a template made at runtime: cards made from it remember the key and find the template again in another game); if it's taken in the game, `_2`, `_3`, ... is added | `Operation`, `Name`, `TemplateId`, `Owner`, `IsTemplate`, `Key`, `Folder`, `Output`; `CardId` (Delete) |
 | **GetConnectedPlayers** | Stores the list of connected players | `Value` (variable name) |
-| **SetResource** | Creates or overwrites a text resource by key | `Key`, `Name`, `Content`, `MimeType`, `FolderId`, `OutputVariable` |
-| **ReadResource** | Reads a text resource | `Key` or `ResourceId`, `OutputVariable` |
-| **UpdateResource** | Overwrites a text resource (creates it if missing) | `Key` or `ResourceId`, `Content`, `MimeType` |
-| **DeleteResource** | Deletes a resource | `Key` or `ResourceId` |
+| **Material** | Text materials by key: `Save` creates or overwrites one, `Update` overwrites one's text (creating it if missing), `Read` reads one into a variable, `Delete` deletes one | `Operation`, `Key` (or `ResourceId` for Update, Read, Delete), `Name`, `Content`, `MimeType`, `FolderId`, `OutputVariable` (Save: the id; Read: the text) |
+| **Folder** | Folders of a panel (`Panel`: Cards, Templates, Views, Materials, Maps, Playlists, Soundboards), by path (`NPCs/Villagers`, case ignored): `Create` makes one and any missing parents, `File` puts things in one (`Ids`: ids separated by commas, or a list such as `%found%`; `Folder` empty or `/` is the top level), `Rename`, `Move` (into `MoveTo`, empty is the top level), `Delete` (only an empty one) | `Operation`, `Panel`, `Path`; `Ids`, `Folder` (File); `Name` (Rename); `MoveTo` (Move); `Output` (Create: the folder's id) |
+| **Template** | `Create`s a card template, `Update`s one (only the fields given), `Delete`s one (cards made from it stay) or `Apply`s one to a card, as the card's Template tab does: the card takes its page and token and keeps its own values. Apply without a `TemplateId` updates the card from its own template | `Operation`, `TemplateId`, `CardId` (Apply), `Name`, `Description`, `Page` (an HTML material's id or key), `Folder` (Create, made if missing), `Output` (Create: the id) |
 | **Duplicate** | Copies a map (with everything on it), card, template, custom view, playlist or soundboard and stores the copy's id. The copy goes right after the original, or into `Folder` | `Kind`, `Id`, `Name`, `Folder`, `Output` |
 | **ImportJson** | Imports a map, card, playlist or soundboard from a file made with **Export JSON** that's in the game, e.g. one your addon ships (by its key). Only files uploaded by the GM or an addon are imported. `MissingOutput` gets the names of files the game doesn't have | `Resource`, `Kind`, `Name`, `Folder`, `Output`, `MissingOutput` |
 
@@ -246,16 +264,14 @@ Players see the change right away. A `MapId` left empty means the map the player
 | Step | What it does | Arguments |
 |---|---|---|
 | **SpawnToken** | Places a token of a card, or a plain token, on a map | `CardId` or `Token` + `Image`, `X`, `Y`, `MapId`, `Output` (the token's id) |
-| **AddElement** | Adds a shape to a map, saved like one drawn by hand | `Shape`, `At`, `Toward`, `Radius`, `Width`, `Height`, `Angle`, `Color`, `Text`, `Layer`, `MapId`, `Output` (the element's id) |
+| **Element** | `Add`s a shape, a picture or a fabric.js object to a map, saved like one drawn by hand; `Update`s an element (only the fields given); `Move`s one, which players see glide like a drag; or `Delete`s one | `Operation`; Add: `Shape`, `At`, `Toward`, `Radius`, `Width`, `Height`, `Angle`, `Color`, `Text`, `ImageId` (image), `Object` (custom), `Layer`, `MapId`, `Output` (the element's id); Update: `ElementId`, `X`, `Y`, `Rotation`, `Scale`, `Color`, `Text`, `Visible`, `IsPublic`, `Layer`; Move: `ElementId`, `X`, `Y`; Delete: `ElementId` |
 | **ShowMarker** | Shows a shape on a map for a while, to everyone; never saved | `Shape`, `At`, `Toward`, `Radius`, `Width`, `Height`, `Angle`, `Color`, `Text`, `Duration`, `UntilActionEnds`, `MapId`, `Output` |
-| **MoveElement** | Moves an element (e.g. a token); players see it glide like a drag | `ElementId`, `X`, `Y` |
-| **UpdateElement** | Changes an element: only the fields given | `ElementId`, `X`, `Y`, `Angle`, `Scale`, `Color`, `Text`, `Visible`, `IsPublic`, `Layer` |
-| **DeleteElement** | Removes an element from its map | `ElementId` |
-| **ChangeMap** | Switches a battle map view to another map, for everyone | `MapId`, `BattleMapId` |
+| **Map** | `Create`s a map (from an image as its background, if you like), `Update`s its name, size or grid (only the fields given), `Delete`s it, or `Show`s it in a battle map view, for everyone | `Operation`, `MapId`, `Name`, `ImageId`, `Width`, `Height`, `GridSize`, `GridVisible`, `GridColor`, `Folder`, `BattleMapId`, `Output` |
+| **BattleMapView** | `Create`s, `Rename`s or `Delete`s a battle map view: a Battlemap panel in layouts, showing one map at a time | `Operation`, `BattleMapId`, `Name`, `MapId`, `Output` |
 
-- *AddElement* and *ShowMarker* take an [area](#areas) (or `text`): `At` is a point or a token, e.g.
+- *Element* `Add` and *ShowMarker* take an [area](#areas) (or `text`): `At` is a point or a token, e.g.
   `%point%`, the centre of a circle, rect or text, where a line or cone starts. *SpawnToken* and
-  *MoveElement* take `X` / `Y`, map pixels of the **top-left corner**, written with a dot for decimals:
+  *Element* `Move` / `Update` take `X` / `Y`, map pixels of the **top-left corner**, written with a dot for decimals:
   `12.5`.
 - Sizes (`Radius`, `Width`, `Height`) are in **squares** of the map's grid: a 20 ft Fireball on a 5 ft
   grid is `Radius` = `4`.
@@ -265,15 +281,26 @@ Players see the change right away. A `MapId` left empty means the map the player
   `basics_token_generic.json`) and a picture in `Image`.
 - **ShowMarker** stays for `Duration` seconds (default 10), or with `UntilActionEnds` until the action
   ends, e.g. while the GM decides on a *RequestUserInput*.
-- *MoveElement* fires the **Element Moved** and **Element Updated** hooks. See the
+- *Element* `Move` fires the **Element Moved** and **Element Updated** hooks. See the
   [loop warning](./hooks.md#element-moved).
-- **UpdateElement** changes only the fields you give; the rest stay as they are. `Angle` is in degrees,
+- **Element** `Update` changes only the fields you give; the rest stay as they are. `Rotation` is in degrees,
   `Scale` a size factor (`1` as built, `2` twice as big; above 0, at most 50), `Color` the fill
   (a text's colour), `Text` a text element's text. `Visible` (`true`: shown) and `IsPublic`
   (`true`: everyone may see it) take `true` or `false`. `Layer` is `map`, `grid`, `token` or a layer
-  number. It fires **Element Updated**; for a move players see glide, use *MoveElement*.
-- *ChangeMap*: leave `BattleMapId` empty to use the view the player is looking at (or the game's only
-  one). Otherwise pass the view's id, e.g. `%Data.id%` from a **Map Changed** hook.
+  number. It fires **Element Updated**; for a move players see glide, use `Move`. (`Angle` is a cone's
+  spread, for `Add`.)
+- **Map** `Create` with an `ImageId` (an image material, e.g. `%resourceId%` from the Materials panel's
+  [right-click menu](#menu-locations)) makes the image the map's background, and the map takes the image's
+  size. Give `Width` or `Height` to scale it: the other follows the image's proportions. Sizes are map
+  pixels, 100 to 20000; `GridSize` is one square, 5 to 1000. `Folder` (e.g. `Chapter 1/Towns`) puts it in
+  that folder of the Maps panel, made if missing. `Output` gets the new map's id.
+- *Map* `Update` and `Show` with `MapId` empty use the map the player is looking at. `Show` with
+  `BattleMapId` empty switches the view the player is looking at (or the game's only one); otherwise pass
+  the view's id, e.g. `%Data.id%` from a **Map Changed** hook.
+- **BattleMapView** `Create` shows `MapId` first (empty: the map the player is looking at) and stores the
+  new view's id in `Output`. Most games need just one view.
+- Steps run as the game itself, not as the player who started the action. Before a `Delete` that players
+  can start (from a menu, a button, a hook), check with *RequirePermission*, e.g. `Remove` on the map.
 
 ## Dice
 
@@ -303,8 +330,19 @@ Supported notation:
 | **AddMenuItem** | Adds a menu entry that runs an action, in the menu named by `Location` (see [Menu locations](#menu-locations)) | `Name`, `UiName`, `Action`, `Location`, `OnlyTriggeringPlayer`, `GmOnly`, `SubMenuId`, `SubMenuName`, `ActionArgs` |
 | **AddToolbarButton** | Adds a button at the end of the main toolbar that runs an action, or with `MenuId` a dropdown menu | `Name`, `UiName`, `Action`, `OnlyTriggeringPlayer`, `GmOnly`, `MenuId`, `MenuName`, `ActionArgs` |
 | **AddMapTool** | Adds a tool to the Tools panel; clicking the map with it runs an action (see [Map tools](#map-tools)) | `Name`, `UiName`, `Action`, `Hint`, `Target`, `StayActive`, `OnlyTriggeringPlayer`, `GmOnly`, `ActionArgs` |
+| **Layout** | `Create`s a layout from a `Preset` (combat, exploration, roleplay) or, with `custom`, a `Spec`; `Apply` switches everyone to one now; `Default` makes one what players get on joining, or with a `PlayerId` that player's own (an empty `LayoutId` puts them back on the game's); `Delete` | `Operation`, `LayoutId`, `PlayerId` (Default); Create: `Name`, `Preset`, `Spec`, `BattleMapId`, `MakeDefault`, `Share`, `Output` |
 | **FireClientMediator** | Sends an event to the players' browsers | `EventName`, `Payload`, `Player` |
 | **RunClientCommand** | Runs a panel command in one player's browser | `Panel`, `Command`, `Player`, `Data` |
+
+**Layout `Spec`** (with `Preset` `custom`): the arrangement as JSON. Each part is a panel name, a group of
+tabs `{ "panels": ["map", "dice"], "size": 65 }`, or a split `{ "split": "columns" | "rows", "items": [ ... ], "size": 30 }`;
+`size` is a percentage of its parent. Panels go by their names or simple words: `map`, `chat`, `dice`,
+`turn order`, `players`, `cards`, `tools`, `templates`, `views`, `materials`, `playlists`, `soundboard`,
+`maps`, `layouts`, `properties`, `log`, ... E.g. the map with chat and dice beside it:
+
+```json
+{ "split": "columns", "items": [ { "panels": ["map"], "size": 70 }, { "split": "rows", "items": ["chat", "dice"] } ] }
+```
 
 **RunClientCommand → what it can run**:
 
@@ -421,13 +459,13 @@ Example: a *Teleport* tool. Add it from a game-start hook:
 and in `myaddon/teleport`, move the clicked token:
 
 ```json
-{ "Type": "MoveElement", "Data": { "ElementId": "%elementId%", "X": "0", "Y": "0" } }
+{ "Type": "Element", "Data": { "Operation": "Move", "ElementId": "%elementId%", "X": "0", "Y": "0" } }
 ```
 
 Or, from a token's right-click menu, turn the token a quarter and hide it from the map:
 
 ```json
-{ "Type": "UpdateElement", "Data": { "ElementId": "%elementId%", "Angle": "90", "Visible": "false" } }
+{ "Type": "Element", "Data": { "Operation": "Update", "ElementId": "%elementId%", "Rotation": "90", "Visible": "false" } }
 ```
 
 ## Audio
@@ -435,24 +473,26 @@ Or, from a token's right-click menu, turn the token a quarter and hide it from t
 | Step | What it does | Arguments |
 |---|---|---|
 | **PlaySound** / **StopSound** | Plays or stops a soundboard sound for one player or everyone | `ResourceId`, `Player` |
-| **PlayPlaylist** / **PausePlaylist** / **StopPlaylist** | Controls a music playlist for everyone | `PlaylistId` |
+| **Playlist** | `Play`s (or resumes), `Pause`s or `Stop`s a music playlist for everyone, or moves a playing one to its `Next` or `Previous` track | `Operation`, `PlaylistId` |
 
 ## Turn order
 
 Each map has its own turn order. Leave `MapId` empty for the map the player is looking at (or the game's only battle map view's). The steps act as the system, then tell everyone and fire **Turn Changed** like a player's change would.
 
-| Step | What it does | Arguments |
-|---|---|---|
-| **AddToTurnOrder** | Adds a token (by `ElementId`) or a free entry (by `Name`). The first entry starts round 1. | `MapId`, `ElementId`, `Name`, `Initiative`, `Hidden`, `Output` (the new entry's id) |
-| **RemoveFromTurnOrder** | Removes an entry, or a token's entry. If it was its turn, the turn passes on. | `MapId`, `EntryId` or `ElementId` |
-| **SetInitiative** | Sets (or, when empty, clears) an initiative, and can sort right after | `MapId`, `EntryId` or `ElementId`, `Initiative`, `Sort` |
-| **NextTurn** / **PreviousTurn** | Passes the turn on or back. After the last entry the next round starts; back from the first goes to the previous round, never below 1. | `MapId` |
-| **SortTurnOrder** | Highest initiative first; ties keep their place, entries without one go last | `MapId` |
-| **ResetTurnOrder** | Round 1 with the first entry, or (`Clear`) removes every entry | `MapId`, `Clear` |
-| **GetTurnOrder** | Reads the whole turn order, hidden entries too | `MapId`, `Output` |
+One step, **TurnOrder**, with an `Operation`:
 
-*GetTurnOrder* stores `{ MapId, Round, CurrentEntryId, Entries: [{ Id, Name, Initiative, ElementId, Hidden }] }`.
-For example, roll initiative for a token with **RollDice**, then **SetInitiative** with `Sort` = `true`.
+| `Operation` | What it does | Arguments |
+|---|---|---|
+| `Add` | Adds a token (by `ElementId`) or a free entry (by `Name`). The first entry starts round 1. | `MapId`, `ElementId`, `Name`, `Initiative`, `Hidden`, `Output` (the new entry's id) |
+| `Remove` | Removes an entry, or a token's entry. If it was its turn, the turn passes on. | `MapId`, `EntryId` or `ElementId` |
+| `Initiative` | Sets (or, when empty, clears) an initiative, and can sort right after | `MapId`, `EntryId` or `ElementId`, `Initiative`, `Sort` |
+| `Next` / `Previous` | Passes the turn on or back. After the last entry the next round starts; back from the first goes to the previous round, never below 1. | `MapId` |
+| `Sort` | Highest initiative first; ties keep their place, entries without one go last | `MapId` |
+| `Reset` | Round 1 with the first entry, or (`Clear`) removes every entry | `MapId`, `Clear` |
+| `Get` | Reads the whole turn order, hidden entries too | `MapId`, `Result` |
+
+`Get` stores `{ MapId, Round, CurrentEntryId, Entries: [{ Id, Name, Initiative, ElementId, Hidden }] }` in `Result`.
+For example, roll initiative for a token with **RollDice**, then **TurnOrder** `Initiative` with `Sort` = `true`.
 
 ## Network and security
 
@@ -526,6 +566,23 @@ written to the game's event log.
   { "Type": "ShowView", "Data": { "ViewKey": "myaddon_handout", "Data": "{ \"cardId\": \"%cardId%\" }" } }
 ]
 ```
+
+## Replaced steps
+
+These steps were folded into a step with an `Operation`. Actions that use them keep working: they run as
+the new step. The action editor shows them in their new form, and saving the action stores it so.
+`game.step("ChangeMap", ...)` in a *RunScript* works too. Write the new form in new actions.
+
+| Old step | Now |
+|---|---|
+| **ChangeMap** | **Map** with `Operation` `Show` (same `MapId`, `BattleMapId`) |
+| **AddElement** / **UpdateElement** / **MoveElement** / **DeleteElement** | **Element** with `Operation` `Add` / `Update` / `Move` / `Delete`. *UpdateElement*'s `Angle` (a rotation) is `Rotation`; the rest keep their names |
+| **CreateCard** / **DeleteCard** | **Card** with `Operation` `Create` / `Delete` |
+| **AddToTurnOrder** / **RemoveFromTurnOrder** / **SetInitiative** | **TurnOrder** with `Operation` `Add` / `Remove` / `Initiative` |
+| **NextTurn** / **PreviousTurn** / **SortTurnOrder** / **ResetTurnOrder** | **TurnOrder** with `Operation` `Next` / `Previous` / `Sort` / `Reset` |
+| **GetTurnOrder** | **TurnOrder** with `Operation` `Get`; its `Output` is `Result` |
+| **PlayPlaylist** / **PausePlaylist** / **StopPlaylist** | **Playlist** with `Operation` `Play` / `Pause` / `Stop` |
+| **SetResource** / **UpdateResource** / **ReadResource** / **DeleteResource** | **Material** with `Operation` `Save` / `Update` / `Read` / `Delete` |
 
 ## Removed steps
 

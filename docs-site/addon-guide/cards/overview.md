@@ -16,7 +16,7 @@ A card's page runs in a sandboxed frame and talks to the app only through the [C
 | Kind | What it is | Where it comes from |
 |---|---|---|
 | **Template** | The blueprint: the page, its scripts and styles, and the default properties | An addon's `Templates/` folder, or *Addons → Templates* |
-| **Card** | One sheet made from a template. It copies the template's page and properties, then keeps its own values | The Cards panel (*Add*), or the **CreateCard** action step |
+| **Card** | One sheet made from a template. It copies the template's page and properties, then keeps its own values | The Cards panel (*Add*), or the **Card** action step (`Create`) |
 | **View** | A page that isn't a sheet: settings, a creator wizard, a tool. There is one of it, not one per character | An addon's `Views/` folder, or *Addons → Views* |
 
 Cards and views run the same way and get the same Card API. The only difference is how they open:

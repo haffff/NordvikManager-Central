@@ -43,6 +43,8 @@ The paste checks the step types and refuses unknown ones, naming them. If the us
 - **Tokens, two forms only:**
   - `%name%` / `%name.path[0].x%`: a variable, or a value inside it. Lists and objects come out as JSON; text holding JSON is read as JSON.
   - `%q:type[name].prop%`: a property of the entity with that name. Type: `card`, `map`, `player`, `game`, `action`, `resource`. E.g. `%q:card[Goblin].hp%`. By id: `%q:{var}.prop%`, `%q:{var.field}.prop%`, `%q:<guid>.prop%`. `.id` and `.name` give the entity's own; only cards, maps, elements and the game have other properties.
+  - Deletes are confirmed: before an action's first delete (Map, BattleMapView, Element, Card, Material, Folder, Template, Layout), whoever started it is asked (a GM for a hook). No answer or No stops the action. Don't try to avoid or answer it; still put RequirePermission before deletes players can start.
+  - `%%` is a percent sign: `%%hp%%` gives the text `%hp%` (e.g. a token's own `%hp%` in a fabric object). A lone `%` stays as it is.
   - Write names exactly; a miss gives empty text. Tokens are filled in once: a value is never read as tokens again. There is no `%v:` or `%dto:`.
 - **Where a token's stats live:** on its card. Property steps take `Of`: empty (the entity in `ParentId`), `tokenCard` (the card of the token in `ParentId`), `map`, `game`. So a token's HP is `GetPropertyValue` with `ParentId: "%target.id%"`, `Of: "tokenCard"`, `PropertyName: "hp"`. Property names depend on the game's sheets: **ask the user** what they're called (`hp`, `HP`, `hit_points`…) instead of guessing.
 - **Conditions** (If): .NET `DataTable` expressions. `=`, `<>`, `<`, `>`, `<=`, `>=`, `AND`, `OR`, `NOT`, `+ - * / %`; text in single quotes: `'%ChatCommand%' = 'cast'`. Functions: only `IIF`, `LEN`, `ISNULL`, `SUBSTRING`, `TRIM`, `CONVERT`.
@@ -222,19 +224,17 @@ Every step there is, with its arguments. Arguments are text and take tokens unle
 
 ### Data
 
-**CreateCard**: Creates a new card from a template, storing the new card's id in a variable.
+**Card**: Creates a card from a template, storing the new card's id in a variable, or deletes a card and its properties. It runs as the game itself: put RequirePermission before a Delete players can start.
 
-- `Name`: Display name for the new card.
-- `TemplateId`: Id of the template card to create from (e.g. resolved via %q:card[Template Name].id%). Determines the card's bundle (MainResource/AdditionalResources) and seeds its initial properties.
-- `Owner`: Player to grant Edit permission on the new card. Pick one, or type an ID / %variable%. Leave empty to skip.
-- `Output` (variable name): Name of the variable where the new card's id will be stored.
-- `IsTemplate` (true/false): If true, the new card is created as a reusable Template (IsTemplate=true) instead of a regular Instance — e.g. for an addon that imports/generates a new card blueprint at runtime. Defaults to false (a normal instance).
-- `Key`: Key for the new card, e.g. "myaddon_goblin" for a template an addon makes at runtime: cards made from a template remember its key, so they find it again in another game or after it is re-created. If the key is taken in this game, "_2", "_3", ... is added. Only actions that may edit the game set it. Leave empty for none.
-- `Folder`: Folder of the Cards panel (or Templates, for a template) to put the new card in, e.g. "Lore/Trilium". Folders are found by name, ignoring case, and made where missing. Leave empty for the top level.
-
-**DeleteCard**: Permanently deletes a card and its properties.
-
-- `CardId`: GUID of the card to delete (with its properties).
+- `Operation`: Create (default): a card, from a template if you like; or Delete one with its properties. Properties have their own steps (SetProperty, ...).
+- `CardId` (only for Operation Delete): GUID of the card to delete (with its properties).
+- `Name` (only for Operation Create): Display name for the new card.
+- `TemplateId` (only for Operation Create): Id of the template card to create from (e.g. resolved via %q:card[Template Name].id%). Determines the card's bundle (MainResource/AdditionalResources) and seeds its initial properties.
+- `Owner` (only for Operation Create): Player to grant Edit permission on the new card. Pick one, or type an ID / %variable%. Leave empty to skip.
+- `Output` (variable name, only for Operation Create): Name of the variable where the new card's id will be stored.
+- `IsTemplate` (true/false, only for Operation Create): If true, the new card is created as a reusable Template (IsTemplate=true) instead of a regular Instance — e.g. for an addon that imports/generates a new card blueprint at runtime. Defaults to false (a normal instance).
+- `Key` (only for Operation Create): Key for the new card, e.g. "myaddon_goblin" for a template an addon makes at runtime: cards made from a template remember its key, so they find it again in another game or after it is re-created. If the key is taken in this game, "_2", "_3", ... is added. Only actions that may edit the game set it. Leave empty for none.
+- `Folder` (only for Operation Create): Folder of the Cards panel (or Templates, for a template) to put the new card in, e.g. "Lore/Trilium". Folders are found by name, ignoring case, and made where missing. Leave empty for the top level.
 
 **Duplicate**: Copies a map (with everything on it), card, template, custom view, playlist or soundboard, storing the copy's id in a variable.
 
@@ -243,20 +243,6 @@ Every step there is, with its arguments. Arguments are text and take tokens unle
 - `Name`: Name of the copy. Leave empty for the original's name with " (copy)".
 - `Folder`: Folder of its panel to put the copy in, e.g. "Encounters/Forest" (made where missing). Leave empty to put it right after the original.
 - `Output` (variable name): Name of the variable where the copy's id will be stored.
-
-**ImportJson**: Imports a map, card, playlist or soundboard from an exported file (Export JSON) in the game, e.g. one an addon ships, storing the new id in a variable.
-
-- `Resource`: The exported file (Export JSON) to import: its key (e.g. an addon's "myaddon_dungeon.json") or id. Only files uploaded by the GM or an addon are imported.
-- `Kind`: Import only this kind (map, card, template, view, playlist, soundboard). Leave empty to take whatever the file holds.
-- `Name`: Name for what's imported. Leave empty for the name in the file.
-- `Folder`: Folder of its panel to put it in, e.g. "Imported" (made where missing). Leave empty for the top level.
-- `Output` (variable name): Name of the variable where the new map's, card's or playlist's id will be stored.
-- `MissingOutput` (variable name): Name of a variable for the files the import didn't find (names, comma-separated; empty when none). Leave empty to skip.
-
-**DeleteResource**: Permanently deletes a resource identified by key or ID. Also removes any associated tree entries.
-
-- `Key`: Key of the resource to delete. Takes priority over ResourceId when both are set.
-- `ResourceId`: Resource to delete. Pick one, or type a GUID / %variable%. Used when Key is not set.
 
 **Find**: Finds the game's tokens, cards, maps, players… and stores them as a list (or the first one). Tokens are looked for on the map the player is looking at unless you say otherwise.
 
@@ -282,11 +268,25 @@ Every step there is, with its arguments. Arguments are text and take tokens unle
 
 - `Value` (variable name): Name of the variable that receives the list of connected players.
 
-**ReadResource**: Reads a text resource by key or ID and stores its content in a variable.
+**ImportJson**: Imports a map, card, playlist or soundboard from an exported file (Export JSON) in the game, e.g. one an addon ships, storing the new id in a variable.
 
-- `Key`: Key of the resource to read. Takes priority over ResourceId when both are set.
-- `ResourceId`: Resource to read. Pick one, or type a GUID / %variable%. Used when Key is not set.
-- `OutputVariable` (variable name): Variable name to store the retrieved text content in.
+- `Resource`: The exported file (Export JSON) to import: its key (e.g. an addon's "myaddon_dungeon.json") or id. Only files uploaded by the GM or an addon are imported.
+- `Kind`: Import only this kind (map, card, template, view, playlist, soundboard). Leave empty to take whatever the file holds.
+- `Name`: Name for what's imported. Leave empty for the name in the file.
+- `Folder`: Folder of its panel to put it in, e.g. "Imported" (made where missing). Leave empty for the top level.
+- `Output` (variable name): Name of the variable where the new map's, card's or playlist's id will be stored.
+- `MissingOutput` (variable name): Name of a variable for the files the import didn't find (names, comma-separated; empty when none). Leave empty to skip.
+
+**Material**: Saves text as a material under a unique key (overwriting it if the key exists), updates a material's text, reads one (by key or ID) into a variable, or permanently deletes one with its tree entries.
+
+- `Operation`: Save (default): text under a key (made if the key is new, overwritten if not); Update a material's text; Read one into a variable; or Delete one.
+- `Key`: Unique string key for the material (e.g. 'myaddon.config'). Save: required. Update, Read, Delete: takes priority over ResourceId when both are set.
+- `ResourceId` (only for Operation Update, Read, Delete): The material. Pick one, or type a GUID / %variable%. Used when Key is not set.
+- `Name` (only for Operation Save): Display name for the material. Used only when creating a new one.
+- `Content` (only for Operation Save, Update): Text content to store (JSON, plain text, etc.). Supports %variable% substitution.
+- `MimeType` (only for Operation Save, Update): MIME type (e.g. 'application/json', 'text/plain'). Save: None when not set. Update: left unchanged when not set.
+- `FolderId` (only for Operation Save): ID of the folder tree entry to place a new material in. Created at root when not set.
+- `OutputVariable` (variable name, only for Operation Save, Read): Save: variable for the material's GUID (optional). Read: variable for its text (required).
 
 **SetProperties**: Creates or updates several properties on one entity. Each line in Properties is 'propertyName=value'.
 
@@ -302,53 +302,77 @@ Every step there is, with its arguments. Arguments are text and take tokens unle
 - `PropertyValue`: Value to assign to the property. Supports %variable% substitution.
 - `Protected` (true/false): Store it as a protected property, e.g. an API key a settings view saves for Send Request's bearer token: no player, card or later step can read it back. A protected property stays protected.
 
-**SetResource**: Creates or updates a text resource identified by a unique key. If the key already exists the content is overwritten; otherwise a new resource is created.
+**Folder**: Makes, renames, moves or deletes a folder of a panel (Cards, Templates, Materials, Maps, Playlists...), or files cards, materials, maps... into one, as dragging in the panel does. It runs as the game itself.
 
-- `Key`: Unique string key for the resource (e.g. 'myaddon.config'). Must be unique within the game.
-- `Name`: Display name for the resource. Used only when creating a new resource.
-- `Content`: Text content to store (JSON, plain text, etc.). Supports %variable% substitution.
-- `MimeType`: MIME type of the resource (e.g. 'application/json', 'text/plain'). Defaults to None when not set.
-- `FolderId` (id): ID of the folder tree entry to place the resource in. Created at root when not set.
-- `OutputVariable` (variable name): Optional variable name to store the resource's GUID in after the operation.
+- `Operation`: Create (default), File, Rename, Move, Delete. Create a folder (and missing parents); File things into one; Rename one; Move one into another; or Delete an empty one.
+- `Panel`: Cards (default), Templates, Views, Materials, Maps, Playlists, Soundboards. The panel whose folders these are.
+- `Path` (only for Operation Create, Rename, Move, Delete): The folder, as a path: "NPCs/Villagers" (case ignored).
+- `Ids` (only for Operation File): What to move: ids separated by commas, or a list variable, e.g. %found% from Find (its items' ids).
+- `Folder` (only for Operation File): The folder to put them in, as a path. Empty or "/": the top level.
+- `Name` (only for Operation Rename): The folder's new name (no "/").
+- `MoveTo` (only for Operation Move): The folder to move it into, as a path. Empty or "/": the top level.
+- `Output` (variable name, only for Operation Create): Variable for the folder's id (e.g. a Material step's FolderId).
 
-**UpdateResource**: Overwrites the content of an existing text resource identified by key or ID. Creates the resource if it does not exist.
+**Template**: Creates, changes or deletes a card template, or applies one to a card: switches the card to it, or updates the card from its own (its page and token), as the card's Template tab does. Set a template's starting values with Set Properties on its id; make cards from it with the Card step. It runs as the game itself: put Require Permission before a Delete players can start.
 
-- `Key`: Key of the resource to update. Takes priority over ResourceId when both are set.
-- `ResourceId`: Resource to update. Pick one, or type a GUID / %variable%. Used when Key is not set.
-- `Content`: New text content to store. Supports %variable% substitution.
-- `MimeType`: MIME type to set on the resource (e.g. 'application/json', 'text/plain'). Left unchanged when not set.
+- `Operation`: Create (default), Update, Delete, Apply. Create a card template; Update one (only the fields given change); Delete one (cards made from it stay); or Apply one to a card: switch the card to it, or update the card from its own, as the card's Template tab does.
+- `TemplateId` (only for Operation Update, Delete, Apply): GUID of the template, e.g. %q:card[Template Name].id%. Apply: leave empty to update the card from its own template.
+- `CardId` (only for Operation Apply): GUID of the card. It takes the template's page and token; its own values stay.
+- `Name` (only for Operation Create, Update): The template's name, 1 to 200 characters.
+- `Description` (only for Operation Create, Update): What it's for.
+- `Page` (only for Operation Create, Update): The HTML material (its id or key) that shows cards made from it.
+- `Folder` (only for Operation Create): Folder of the Templates panel to put it in, e.g. "Monsters/Undead". Found by name, ignoring case, and made where missing. Empty: the top level.
+- `Output` (variable name, only for Operation Create): Variable for the new template's id (e.g. to set its starting values with Set Properties).
 
 ### Map
 
-**AddElement**: Adds a circle, rectangle, line, cone or text to a map, saved like one a player drew (e.g. a wall of fire). For a shape that only shows for a while, use Show Marker.
+**BattleMapView**: Creates, renames or deletes a battle map view: a Battlemap panel in layouts, showing one map at a time. Switch the map it shows with the Map step's Show.
 
-- `Shape`: circle (default), rect, line, cone or text.
-- `At`: Where: a point ({x, y}, e.g. %point%) or a token (its id, or %target%). The centre of a circle, rect or text; where a line or cone starts.
-- `Toward` (only for Shape line, cone): Line, cone: the point or token it points at.
-- `Radius` (only for Shape circle, line, cone): Circle: its radius, in squares (e.g. 4 for a 20 ft Fireball on a 5 ft grid); line, cone: its length.
-- `Width` (only for Shape rect, line): Rect: its width, in squares; line: its width (default 1).
-- `Height` (only for Shape rect): Rect: its height, in squares.
-- `Angle` (only for Shape cone): Cone: how wide it spreads, in degrees (default 53).
-- `Color`: Fill colour, e.g. rgba(255,80,0,0.35); text: its colour. Empty: the colour of the player whose action it is.
-- `Text` (only for Shape text): Text to show (text shape).
-- `Layer`: Layer number (default: the map layer, under tokens).
-- `MapId`: The map to add it to. Empty: the map the player is looking at.
-- `Output` (variable name): Variable for the new element's id (e.g. to remove it later with Delete Element).
+- `Operation`: Create (default), Rename or Delete.
+- `BattleMapId` (only for Operation Rename, Delete): GUID of the view, e.g. %battleMapId% (View → Battle Maps right-click menu). Rename: leave empty for the view the player is looking at.
+- `Name` (only for Operation Create, Rename): The view's name, 1 to 100 characters.
+- `MapId` (only for Operation Create): GUID of the map the view shows first. Leave empty for the map the player looks at.
+- `Output` (variable name, only for Operation Create): Variable for the new view's id.
 
-**ChangeMap**: Switches a battle map view to another map for everyone in the game.
+**Element**: Adds a circle, rectangle, line, cone, text or picture (an image material, not a token) to a map, saved like one a player drew or dropped (e.g. a wall of fire); changes an element (a token, shape, picture or text): position, rotation, size, colour, text, whether it shows, who may see it, its layer; moves one, which players see glide; or deletes one. For a shape that only shows for a while, use Show Marker. Update and Move fire Element Updated / Element Moved: an action on those hooks that changes the same element will loop.
 
-- `MapId`: GUID of the map to show.
-- `BattleMapId`: GUID of the battle map view to switch. Leave empty for the view the player is looking at (or the game's first one).
+- `Operation`: Add (default), Update, Move, Delete. Add a shape or text to a map; Update an element (only the fields given change); Move one, which players see glide like a drag; or Delete one.
+- `ElementId` (only for Operation Update, Move, Delete): GUID of the element (token, shape, text, ...). E.g. %elementId% (right-click menu, map tool), %target[0].id% or %Data.id% in an Element hook.
+- `Shape` (only for Operation Add): circle (default), rect, line, cone, text; image: a picture from the materials (not a token); or custom: a fabric.js object you write.
+- `Object` (only for Operation Add; Shape custom): Custom: a fabric.js object as JSON, e.g. { "type": "ellipse", "rx": 80, "ry": 40, "fill": "#3366ff88" }. Positions are map pixels; with At, it's placed there (its left / top). %% is a percent sign: write a token's own %hp% as %%hp%%.
+- `ImageId` (only for Operation Add; Shape image): Image: the picture, an image material. Pick one, or type its GUID / %variable% (e.g. %resourceId% from the Materials panel's right-click menu).
+- `At` (only for Operation Add): Where: a point ({x, y}, e.g. %point%) or a token (its id, or %target%). The centre of a circle, rect or text; where a line or cone starts; image: placed around it, its corner on the grid (a 1x1 image fills the square it is in). Custom: optional.
+- `Toward` (only for Operation Add; Shape line, cone): Line, cone: the point or token it points at.
+- `Radius` (only for Operation Add; Shape circle, line, cone): Circle: its radius, in squares (e.g. 4 for a 20 ft Fireball on a 5 ft grid); line, cone: its length.
+- `Width` (only for Operation Add; Shape rect, line, image): Rect: its width, in squares; line: its width (default 1); image: its width in squares (empty: from Height, or the image's own size).
+- `Height` (only for Operation Add; Shape rect, image): Rect: its height, in squares; image: its height in squares (empty: from Width, or the image's own size).
+- `Angle` (only for Operation Add; Shape cone): Cone: how wide it spreads, in degrees (default 53).
+- `X` (only for Operation Update, Move): New horizontal position (canvas 'left') in pixels.
+- `Y` (only for Operation Update, Move): New vertical position (canvas 'top') in pixels.
+- `Rotation` (only for Operation Update): Rotation, in degrees (e.g. 90).
+- `Scale` (only for Operation Update): Size factor: 1 as built, 2 twice as big, 0.5 half (above 0, at most 50).
+- `Color` (only for Operation Add, Update): Fill colour, e.g. rgba(255,80,0,0.35); text: its colour. Add, empty: the colour of the player whose action it is.
+- `Text` (only for Operation Add, Update): Text to show: Add, a text shape; Update, a text element's new text.
+- `Visible` (only for Operation Update): true: shown on the map; false: hidden.
+- `IsPublic` (only for Operation Update): true: everyone may see it; false: only who has rights on it.
+- `Layer` (only for Operation Add, Update): map (background), grid or token, or a layer number. Add, empty: the map layer, under tokens.
+- `MapId` (only for Operation Add): The map to add it to. Empty: the map the player is looking at.
+- `Output` (variable name, only for Operation Add): Variable for the new element's id (e.g. to delete it later).
 
-**DeleteElement**: Removes an element (e.g. a token) from its map.
+**Map**: Creates a map (from an image, as its background, if you like), changes its name, size or grid, deletes it, or shows it to everyone in a battle map view. Steps run as the game itself: put RequirePermission before a Delete that players can start.
 
-- `ElementId`: GUID of the element to remove from its map.
-
-**MoveElement**: Moves an element (e.g. a token) to a new position; clients animate it like a drag. Also fires Element Updated / Element Moved hooks — an action on those hooks that moves the same element will loop.
-
-- `ElementId`: GUID of the element (token, shape, ...) to move. E.g. %Data.id% in an Element hook.
-- `X`: New horizontal position (canvas 'left') in pixels.
-- `Y`: New vertical position (canvas 'top') in pixels.
+- `Operation`: Create (default), Update (only the fields given change), Delete, or Show (a battle map view switches to the map for everyone).
+- `MapId` (only for Operation Update, Delete, Show): GUID of the map, e.g. %mapId% (right-click menus of the Maps panel). Update: leave empty for the map the player looks at.
+- `Name` (only for Operation Create, Update): The map's name, 1 to 100 characters.
+- `ImageId` (only for Operation Create): An image material to be the map's background, e.g. %resourceId% (the Materials panel's right-click menu). The map takes its size unless Width or Height is given.
+- `Width` (only for Operation Create, Update): Width in map pixels, 100 to 20000. With an image and no Height, the height follows the image's proportions.
+- `Height` (only for Operation Create, Update): Height in map pixels, 100 to 20000. With an image and no Width, the width follows the image's proportions.
+- `GridSize` (only for Operation Create, Update): One grid square, in map pixels (5 to 1000), e.g. 50.
+- `GridVisible` (true/false, only for Operation Create, Update): Whether the grid shows.
+- `GridColor` (only for Operation Create, Update): The grid's colour, e.g. #000000.
+- `Folder` (only for Operation Create): Folder of the Maps panel to put the map in, e.g. "Chapter 1/Towns". Found by name, ignoring case, and made where missing. Empty: the top level.
+- `BattleMapId` (only for Operation Show): GUID of the battle map view to switch. Empty: the view the player is looking at (or the game's first one).
+- `Output` (variable name, only for Operation Create): Variable for the new map's id.
 
 **ShowMarker**: Shows a circle, rectangle, line, cone or text on the map to everyone for a while (e.g. where a Fireball goes off). It is never saved.
 
@@ -375,19 +399,6 @@ Every step there is, with its arguments. Arguments are text and take tokens unle
 - `Y`: Where, in map pixels: the token's top-left corner, e.g. %position.y%.
 - `MapId`: The map. Empty: the map the player is looking at.
 - `Output` (variable name): Variable for the new token's id.
-
-**UpdateElement**: Changes an element (a token, shape, picture or text): position, rotation, size, colour, text, whether it shows, who may see it, its layer. Only the fields given change. For a plain move players see glide, use Move Element. Also fires Element Updated — an action on that hook that updates the same element will loop.
-
-- `ElementId`: GUID of the element (token, shape, text, ...) to change. E.g. %elementId% (right-click menu, map tool) or %target[0].id%.
-- `X`: New horizontal position (canvas 'left') in pixels.
-- `Y`: New vertical position (canvas 'top') in pixels.
-- `Angle`: Rotation, in degrees (e.g. 90).
-- `Scale`: Size factor: 1 as built, 2 twice as big, 0.5 half (above 0, at most 50).
-- `Color`: Fill colour, e.g. rgba(255,80,0,0.35); text: its colour.
-- `Text`: New text, for a text element.
-- `Visible`: true: shown on the map; false: hidden.
-- `IsPublic`: true: everyone may see it; false: only who has rights on it.
-- `Layer`: map (background), grid or token, or a layer number.
 
 ### Roll
 
@@ -474,71 +485,46 @@ Every step there is, with its arguments. Arguments are text and take tokens unle
 - `Player`: Player to send the view to. Pick one, or type a name / ID / %variable%. Leave empty to broadcast to all.
 - `Data`: Optional JSON data to pass to the view. Supports %variable% substitution.
 
+**Layout**: Creates a layout (an arrangement of panels) from a preset or a spec, switches everyone to one now, makes one the layout players get on joining (or one player's own), or deletes one. It runs as the game itself.
+
+- `Operation`: Create (default), Apply, Default, Delete. Create a layout (an arrangement of panels); Apply one: everyone switches to it now; make one the Default players get on joining (or one player's own); or Delete one.
+- `LayoutId` (only for Operation Apply, Default, Delete): The layout. Pick one, or type its GUID / %variable%. Default with a PlayerId: leave empty to put the player back on the game's default.
+- `PlayerId` (only for Operation Default): Only this player: the layout is their own, in place of the game's default. Empty: the game's default.
+- `Name` (only for Operation Create): The layout's name, 1 to 100 characters.
+- `Preset` (only for Operation Create): combat (default), exploration, roleplay, custom. A ready arrangement, or custom: give the Spec.
+- `Spec` (only for Operation Create; Preset custom): The arrangement, as JSON. Each part is a panel name ("chat"), { "panels": ["map", "dice"], "size": 65 } (tabs) or { "split": "columns" | "rows", "items": [ ... ], "size": 30 }; size is a percentage of its parent. See the step reference.
+- `BattleMapId` (only for Operation Create): The battle map view its map panel shows. Empty: the one the player is looking at (or the game's first).
+- `MakeDefault` (true/false, only for Operation Create): Players get this layout on joining.
+- `Share` (true/false, only for Operation Create): Players may pick it in their Layouts panel.
+- `Output` (variable name, only for Operation Create): Variable for the new layout's id (e.g. to Apply it).
+
 ### Turn order
 
-**AddToTurnOrder**: Adds a token (or a free entry, by name) to a map's turn order. The first entry starts round 1.
+**TurnOrder**: Adds a token (or a free entry, by name) to a map's turn order (the first entry starts round 1), removes one (if it was its turn, the turn passes on), sets or clears an entry's initiative, passes the turn on or back, sorts by initiative (highest first; entries without one go last), starts round 1 again or clears it, or reads it (hidden entries too) into a variable.
 
-- `ElementId`: Token (element) on that map to add. Leave empty to add a free entry with just a Name.
-- `Name`: Name shown in the turn order. For a token it defaults to the token's name.
-- `Initiative`: Initiative (a number), optional. Sort Turn Order puts the highest first.
-- `Hidden`: "true" to hide the entry from players (the GM still runs its turn).
-- `Output` (variable name): Name of the variable where the new entry's id will be stored.
-- `MapId`: Map whose turn order to change, e.g. %Data.mapId% in a Turn Changed hook. Leave empty for the map the player is looking at (or the game's first battle map view).
-
-**GetTurnOrder**: Reads a map's turn order (all entries, hidden ones too) into a variable.
-
-- `Output` (variable name): Name of the variable for the turn order: { MapId, Round, CurrentEntryId, Entries: [{ Id, Name, Initiative, ElementId, Hidden }] }.
-- `MapId`: Map whose turn order to change, e.g. %Data.mapId% in a Turn Changed hook. Leave empty for the map the player is looking at (or the game's first battle map view).
-
-**NextTurn**: Passes the turn to the next entry of a map's turn order; after the last one, the next round starts.
-
-- `MapId`: Map whose turn order to change, e.g. %Data.mapId% in a Turn Changed hook. Leave empty for the map the player is looking at (or the game's first battle map view).
-
-**PreviousTurn**: Gives the turn back to the previous entry (into the previous round from the first one, never below round 1).
-
-- `MapId`: Map whose turn order to change, e.g. %Data.mapId% in a Turn Changed hook. Leave empty for the map the player is looking at (or the game's first battle map view).
-
-**RemoveFromTurnOrder**: Removes an entry (or a token's entry) from a map's turn order. If it was its turn, the turn passes on.
-
-- `EntryId`: Id of the entry to remove. Or leave empty and give ElementId.
-- `ElementId`: Token whose entry to remove.
-- `MapId`: Map whose turn order to change, e.g. %Data.mapId% in a Turn Changed hook. Leave empty for the map the player is looking at (or the game's first battle map view).
-
-**ResetTurnOrder**: Starts a map's turn order again at round 1 with the first entry, or (Clear) removes every entry.
-
-- `Clear`: "true" to remove every entry; otherwise the entries stay and round 1 starts again with the first one.
-- `MapId`: Map whose turn order to change, e.g. %Data.mapId% in a Turn Changed hook. Leave empty for the map the player is looking at (or the game's first battle map view).
-
-**SetInitiative**: Sets (or clears) the initiative of an entry or a token's entry, optionally sorting the turn order afterwards.
-
-- `EntryId`: Id of the entry. Or leave empty and give ElementId.
-- `ElementId`: Token whose entry to change.
-- `Initiative`: New initiative (a number). Leave empty to clear it.
-- `Sort`: "true" to sort the turn order afterwards (highest initiative first).
-- `MapId`: Map whose turn order to change, e.g. %Data.mapId% in a Turn Changed hook. Leave empty for the map the player is looking at (or the game's first battle map view).
-
-**SortTurnOrder**: Orders a map's turn order by initiative, highest first (ties keep their place, entries without one go last).
-
-- `MapId`: Map whose turn order to change, e.g. %Data.mapId% in a Turn Changed hook. Leave empty for the map the player is looking at (or the game's first battle map view).
+- `Operation`: Add (default): a token or a free entry; Remove an entry; set an entry's Initiative; pass the turn to the Next or Previous entry; Sort by initiative, highest first; Reset to round 1 (or clear it); or Get the whole turn order into a variable.
+- `MapId`: Map whose turn order it is, e.g. %Data.mapId% in a Turn Changed hook. Leave empty for the map the player is looking at (or the game's first battle map view).
+- `EntryId` (only for Operation Remove, Initiative): Id of the entry. Or leave empty and give ElementId.
+- `ElementId` (only for Operation Add, Remove, Initiative): A token (element) on that map. Add: leave empty to add a free entry with just a Name. Remove, Initiative: the token whose entry it is.
+- `Name` (only for Operation Add): Name shown in the turn order. For a token it defaults to the token's name.
+- `Initiative` (only for Operation Add, Initiative): Initiative (a number). Add: optional. Initiative: leave empty to clear it.
+- `Hidden` (only for Operation Add): "true" to hide the entry from players (the GM still runs its turn).
+- `Sort` (only for Operation Initiative): "true" to sort the turn order afterwards (highest initiative first).
+- `Clear` (only for Operation Reset): "true" to remove every entry; otherwise the entries stay and round 1 starts again with the first one.
+- `Output` (variable name, only for Operation Add): Name of the variable where the new entry's id will be stored.
+- `Result` (variable name, only for Operation Get): Name of the variable for the turn order: { MapId, Round, CurrentEntryId, Entries: [{ Id, Name, Initiative, ElementId, Hidden }] }.
 
 ### Audio
 
-**PausePlaylist**: Pauses a currently playing music playlist for everyone in the game.
+**Playlist**: Plays (or resumes, if paused), pauses or stops a music playlist for everyone in the game, or moves it to its next or previous track.
 
-- `PlaylistId`: Music playlist. Pick one from the list, or type a playlist ID / %variable%.
-
-**PlayPlaylist**: Starts (or resumes, if paused) a music playlist for everyone in the game.
-
+- `Operation`: Play (default; resumes a paused one), Pause or Stop the playlist for everyone; or move a playing one to its Next or Previous track.
 - `PlaylistId`: Music playlist. Pick one from the list, or type a playlist ID / %variable%.
 
 **PlaySound**: Plays a one-shot soundboard sound (an audio material) for a player or for everyone in the game.
 
 - `ResourceId`: Audio material to play. Pick one from the list, or type a resource ID / %variable%. You can copy an ID from the Materials panel (the "Copy ID" button).
 - `Player`: Player to play the sound for. Pick one, or type a name / ID / %variable%. Leave empty to play it for everyone connected to the game.
-
-**StopPlaylist**: Stops a music playlist for everyone in the game and clears its playback state.
-
-- `PlaylistId`: Music playlist. Pick one from the list, or type a playlist ID / %variable%.
 
 **StopSound**: Stops a currently playing one-shot soundboard sound for a player or for everyone in the game.
 
@@ -597,3 +583,4 @@ Every step there is, with its arguments. Arguments are text and take tokens unle
 | Rely on GmOnly to protect a GM action | RequirePermission on `%gameId%`, Edit, `StopIfDenied: true` |
 | Put API keys or passwords in steps | Nothing in an action is secret: other GMs can open it. Let a settings view save it with SetProperty `Protected: true` (after RequirePermission), and send it with SendRequest's `BearerTokenPropertyName` |
 | Use GetData, GetDetail, SetDetail, Calculate, FilterCollection, QueryData, QueryProperties, SendCommand, `%v:`, `%dto:` | They no longer exist; see Find, the property steps, RunScript and section 2 |
+| Write ChangeMap, AddElement, UpdateElement, MoveElement, DeleteElement, CreateCard, DeleteCard, AddToTurnOrder, RemoveFromTurnOrder, SetInitiative, NextTurn, PreviousTurn, SortTurnOrder, ResetTurnOrder, GetTurnOrder, PlayPlaylist, PausePlaylist, StopPlaylist, SetResource, UpdateResource, ReadResource or DeleteResource | They still run, as Map, Element, Card, TurnOrder, Playlist or Material with an Operation; write that instead |

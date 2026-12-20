@@ -77,13 +77,13 @@ they couldn't. Check with *RequirePermission* before the script when that matter
 | `game.roll(formula)` | *RollDice* (not posted to chat) | The roll: `{ result, … }` |
 | `game.chat(text, { title, to })` | *SendChat* with the Text template; `to` whispers to a player | — |
 | `game.log(message)` | *Log* | — |
-| `game.moveElement(id, x, y)` / `game.deleteElement(id)` | *MoveElement* / *DeleteElement* | — |
-| `game.updateElement(id, { x, y, angle, scale, color, text, visible, isPublic, layer })` | *UpdateElement*: only the fields given change | — |
+| `game.moveElement(id, x, y)` / `game.deleteElement(id)` | *Element* `Move` / `Delete` | — |
+| `game.updateElement(id, { x, y, rotation, scale, color, text, visible, isPublic, layer })` | *Element* `Update`: only the fields given change (`angle` is taken as `rotation` too) | — |
 | `game.spawnToken({ cardId, x, y, mapId })` | *SpawnToken* | The new token's id |
 | `game.showMarker({ shape, at, toward, radius, width, height, angle, color, duration })` | *ShowMarker* | The marker's id |
-| `game.addElement({ shape, at, toward, radius, width, height, angle, color, text })` | *AddElement* | The new element's id |
-| `game.createCard({ name, templateId })` | *CreateCard* | The new card's id |
-| `game.step(type, data)` | Any other step, e.g. `game.step('NextTurn', {})` | The variables the step set: `game.step('GetTurnOrder', { Output: 'o' }).o` |
+| `game.addElement({ shape, at, toward, radius, width, height, angle, color, text })` | *Element* `Add` | The new element's id |
+| `game.createCard({ name, templateId })` | *Card* `Create` | The new card's id |
+| `game.step(type, data)` | Any other step, e.g. `game.step('TurnOrder', { Operation: 'Next' })` | The variables the step set: `game.step('TurnOrder', { Operation: 'Get', Result: 'o' }).o` |
 
 The `options` objects take the step's argument names, starting with a small or capital letter. `%`
 tokens in them are not filled in: build the values in JavaScript.
