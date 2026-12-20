@@ -1,7 +1,7 @@
 'use strict';
 
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const auth = require('../middleware/auth');
 
 // The public addons page (docs-site /addons) reads these: the addon registry and each
