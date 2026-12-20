@@ -18,6 +18,8 @@ The expiry is rounded up to a whole `TURN_WINDOW_SECONDS`, so a user keeps the s
 
 Clients name the game they are connecting to (`?sessionId=`). TURN credentials go only to the game's GM, and to its players while the GM's server is connected; anyone else gets STUN only. Clients from before this check name no game: they get TURN as before unless `TURN_REQUIRE_SESSION=true`.
 
+With `REQUIRE_TRUSTED_GM=true`, TURN also needs the game's GM to be trusted: a confirmed email, an invite used at registration, or an administrator's approval. Use it on a server anyone can register on.
+
 ## 1. Set up coturn on a server
 
 coturn needs a machine with a public IP and open UDP ports, such as a small VPS. It can't run on shared web hosting.

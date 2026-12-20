@@ -15,7 +15,7 @@ Your GM sends you a link like `https://nordvikmanager.xyz/client/?game=…`. Ope
 
 The first time, you need a Nordvik Manager account.
 - Choose **Register** and pick a **Username** and **Password**.
-- **Email** is optional.
+- **Email** is optional. If you give one, open the link mailed to you to confirm it; after that it can reset a forgotten password.
 - If the form asks for an **Invite Code**, registration is invitation-only: ask your GM for a code. A registration link that already contains the code fills it in for you.
 
 {/* SCREENSHOT: img/player-register.png — The player registration form. */}

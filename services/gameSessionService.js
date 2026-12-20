@@ -7,11 +7,15 @@ const db = require('../db/database');
 // A game's password is hashed like an account's (services/passwords.js), with fewer rounds.
 const GAME_PASSWORD_ROUNDS = 10;
 
-async function createSession(ownerId, { name, summary, description, imageData, passwordRequired, password, isPublic }) {
+/** The new session, or null when the owner already has `maxGames` (0 = no limit). */
+async function createSession(ownerId, { name, summary, description, imageData, passwordRequired, password, isPublic }, { maxGames = 0 } = {}) {
+  const full = () => maxGames > 0 && db.prepare('SELECT COUNT(*) AS count FROM game_sessions WHERE owner_id = ?').get(ownerId).count >= maxGames;
+  if (full()) return null;
   const id = randomUUID();
   const passwordHash = passwordRequired && password
     ? await passwords.hash(password, GAME_PASSWORD_ROUNDS)
     : null;
+  if (full()) return null; // others may have been made during the hash
 
   db.prepare(
     `INSERT INTO game_sessions (id, name, summary, description, image_data, password_hash, password_required, is_public, owner_id, last_gm_seen_at)
@@ -109,8 +113,9 @@ function deleteSession(sessionId, requestingUserId, isAdmin) {
 // The listed details of a session, sent again by the GM backend when it starts the
 // session so the list stays current; a value left out is cleared. The password is the
 // exception: given, it replaces the stored one (and makes the game password-protected);
-// left out — an older backend never sends it — the stored one is kept.
-async function updateSession(sessionId, requestingUserId, isAdmin, { name, summary, description, imageData, isPublic, password }) {
+// left out — an older backend never sends it — the stored one is kept. So is the image
+// with `keepImage`.
+async function updateSession(sessionId, requestingUserId, isAdmin, { name, summary, description, imageData, keepImage = false, isPublic, password }) {
   const session = db.prepare('SELECT * FROM game_sessions WHERE id = ?').get(sessionId);
   if (!session) return { error: 'Session not found', status: 404 };
   if (!isAdmin && session.owner_id !== requestingUserId) {
@@ -122,7 +127,7 @@ async function updateSession(sessionId, requestingUserId, isAdmin, { name, summa
     db.prepare(
       `UPDATE game_sessions SET name = ?, summary = ?, description = ?, image_data = ?, is_public = ?
        WHERE id = ?`
-    ).run(name, summary || null, description || null, imageData || null, isPublic ? 1 : 0, sessionId);
+    ).run(name, summary || null, description || null, keepImage ? session.image_data : imageData || null, isPublic ? 1 : 0, sessionId);
     if (passwordHash) {
       db.prepare('UPDATE game_sessions SET password_hash = ?, password_required = 1 WHERE id = ?')
         .run(passwordHash, sessionId);

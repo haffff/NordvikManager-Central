@@ -19,7 +19,7 @@ async function startApp() {
   const app = express();
   // Each request gets its own address, so the per-IP limits stay out of the way.
   app.set('trust proxy', true);
-  app.use(express.json());
+  app.use(express.json({ limit: '10mb' }));
   app.use(cookieParser());
   mountRoutes(app);
   app.use(errorHandler);

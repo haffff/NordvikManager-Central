@@ -32,6 +32,14 @@ const post = (path, body, { token, sameIp } = {}) => app.call('POST', path, { bo
 const register = (UserName, extra = {}, options) =>
   post('register', { UserName, password: 'secret-pw', confirmPassword: 'secret-pw', ...extra }, options);
 
+/** Presses Confirm for an address just registered or changed to. */
+async function confirmEmail(address) {
+  const find = () => sent.find((m) => m.to === address && m.text.includes('/profile/confirm#token='));
+  for (let i = 0; i < 50 && !find(); i++) await new Promise((r) => setTimeout(r, 10));
+  const token = decodeURIComponent(find().text.match(/#token=(\S+)/)[1]);
+  assert.equal((await post('confirmemail', { token })).status, 200);
+}
+
 async function resetMail(login) {
   sent.length = 0;
   assert.equal((await post('forgotpassword', { login })).status, 200);
@@ -43,6 +51,8 @@ async function resetMail(login) {
 test('a Yahoo address with a dash is kept as it is: without the tag it is another mailbox', async () => {
   assert.equal((await register('yahoo_a', { email: 'name-dnd@yahoo.com' })).status, 201);
   assert.equal((await register('yahoo_b', { email: 'name-other@yahoo.com' })).status, 201);
+  await confirmEmail('name-dnd@yahoo.com');
+  await confirmEmail('name-other@yahoo.com');
 
   assert.equal((await resetMail('yahoo_a')).to, 'name-dnd@yahoo.com');
   assert.equal((await resetMail('name-other@yahoo.com')).to, 'name-other@yahoo.com');
@@ -64,6 +74,8 @@ test('changing the email voids a link mailed to the old address; saving the same
   assert.equal((await save('old@example.com')).status, 200);
   assert.equal(live(), 1);
   assert.equal((await save('new@example.com')).status, 200);
+  assert.equal(live(), 1); // the old address is in use until the new one is confirmed
+  await confirmEmail('new@example.com');
   assert.equal((await post('resetpasswordtoken', { token, newPassword: 'someone-else' })).status, 400);
 });
 

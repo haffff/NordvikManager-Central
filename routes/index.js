@@ -8,6 +8,7 @@ const { createReleasesRouter } = require('./releases');
 const config = require('../config/config');
 const auth = require('../middleware/auth');
 const { buildIceServers, turnAllowed } = require('../services/iceServers');
+const { userMayHost } = require('../services/hosting');
 const gameSessionService = require('../services/gameSessionService');
 const signalingService = require('../services/signalingService');
 
@@ -53,6 +54,7 @@ function mountRoutes(app) {
       getSession: gameSessionService.getSessionById,
       isMember: gameSessionService.isMember,
       isGmConnected: signalingService.isGmAlreadyConnected,
+      mayHost: userMayHost,
     });
     const result = buildIceServers({ stunServers: config.stunServers, turn: config.turn, userId: req.user.id, withTurn });
     res.set('Cache-Control', 'no-store');

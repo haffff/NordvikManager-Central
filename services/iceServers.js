@@ -43,11 +43,12 @@ function buildIceServers({ stunServers, turn, userId, withTurn = true, nowMs = D
 // alone doesn't make the relay free for anything. With a session id: its owner (the GM, and
 // the GM server, which asks with the GM's login), or a member while the session's GM server
 // is connected (there is no one else to relay to). Without one (clients older than the
-// check): requireSession decides.
-function turnAllowed({ userId, sessionId, requireSession, getSession, isMember, isGmConnected }) {
-  if (!sessionId) return !requireSession;
+// check): requireSession decides. Either way the game's GM must be allowed to run games
+// (mayHost, services/hosting.js); who asks without naming one is taken for a GM.
+function turnAllowed({ userId, sessionId, requireSession, getSession, isMember, isGmConnected, mayHost }) {
+  if (!sessionId) return !requireSession && mayHost(userId);
   const session = getSession(sessionId);
-  if (!session) return false;
+  if (!session || !mayHost(session.owner_id)) return false;
   if (session.owner_id === userId) return true;
   return isMember(sessionId, userId) && isGmConnected(sessionId);
 }

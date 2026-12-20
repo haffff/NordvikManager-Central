@@ -73,13 +73,18 @@ test('nickname: set, then cleared with an empty one; too long is a 400', async (
 
 test('email: needs the current password, refuses one in use, can be removed', async () => {
   const u = await createUser('mail_changer');
-  await createUser('mail_holder', { email: 'held@example.com' });
+  const holder = await createUser('mail_holder', { email: 'held@example.com' });
+  db.prepare('UPDATE users SET email_confirmed_at = created_at WHERE id = ?').run(holder.id);
 
   assert.equal((await post('account/email', { email: 'new@example.com', currentPassword: 'wrong' }, u.token)).status, 401);
   assert.equal((await post('account/email', { email: 'held@example.com', currentPassword: 'secret-pw' }, u.token)).status, 409);
   const ok = await post('account/email', { email: 'New@Example.com', currentPassword: 'secret-pw' }, u.token);
-  assert.deepEqual(await ok.json(), { email: 'new@example.com' });
-  assert.deepEqual(await (await post('account/email', { email: '', currentPassword: 'secret-pw' }, u.token)).json(), { email: null });
+  assert.deepEqual(await ok.json(), {
+    email: null, emailConfirmed: false, pendingEmail: 'new@example.com', mailSent: true,
+  });
+  assert.deepEqual(await (await post('account/email', { email: '', currentPassword: 'secret-pw' }, u.token)).json(), {
+    email: null, emailConfirmed: false, pendingEmail: null,
+  });
 });
 
 test('password change: old sessions end, this client gets new tokens, the new password works', async () => {

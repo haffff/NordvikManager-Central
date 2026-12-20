@@ -91,6 +91,19 @@
       <p class="done" id="reset-done" hidden>Your password is set, and every device was signed out. <a href="/profile">Sign in</a> with the new one.</p>
     </section>
 
+    <!-- /profile/confirm#token=… : a button, as mail scanners open links by themselves -->
+    <section class="panel narrow" id="view-confirm" hidden>
+      <p class="eyebrow">Your email</p>
+      <h1>Confirm your email</h1>
+      <form id="confirm-form" class="form" novalidate>
+        <p class="hint">Press the button to confirm that this address is yours.</p>
+        <p class="msg" role="alert"></p>
+        <button class="btn btn--primary" type="submit">Confirm</button>
+      </form>
+      <p class="done" id="confirm-done" hidden></p>
+      <p class="aside"><a href="/profile">Go to your account</a></p>
+    </section>
+
     <!-- Signed in: the account itself -->
     <section id="view-account" hidden>
       <div class="panel head">
@@ -110,6 +123,14 @@
         Your account has no email address. Add one below to be able to reset your password if you forget it.
       </p>
 
+      <div class="notice" id="confirm-email-hint" hidden>
+        <p id="confirm-email-text"></p>
+        <form class="form" id="resend-form" novalidate>
+          <p class="msg" role="alert"></p>
+          <button class="link" type="submit">Send the mail again</button>
+        </form>
+      </div>
+
       <div class="grid">
         <form class="panel form" id="nickname-form" novalidate>
           <h2>Nickname</h2>
@@ -123,7 +144,7 @@
 
         <form class="panel form" id="email-form" novalidate>
           <h2>Email</h2>
-          <p class="hint">Only used to reset your password. Never shown to other players.</p>
+          <p class="hint">Used to reset your password and for messages about your account. Never shown to other players.</p>
           <label>Email
             <input name="email" type="email" maxlength="254" autocomplete="email" />
           </label>

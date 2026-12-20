@@ -60,10 +60,10 @@ app.use('/landing', express.static('static/landing'));
 app.get('/', (_req, res) => {
   res.sendFile('static/landing/index.html', { root: __dirname });
 });
-// The account page (own account, public profiles, password reset links); its CSS and JS
+// The account page (own account, public profiles, password reset and email links); its CSS and JS
 // live under /profile-assets.
 app.use('/profile-assets', express.static('static/profile'));
-app.get(['/profile', '/profile/', '/profile/reset'], (_req, res) => {
+app.get(['/profile', '/profile/', '/profile/reset', '/profile/confirm'], (_req, res) => {
   res.set('Cache-Control', 'no-cache');
   res.set('Referrer-Policy', 'no-referrer');
   res.sendFile('static/profile/index.html', { root: __dirname });

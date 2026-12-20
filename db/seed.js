@@ -30,7 +30,7 @@ const hash = bcrypt.hashSync(password, 12);
 const id = randomUUID();
 
 db.prepare(
-  'INSERT INTO users (id, username, email, password_hash, is_admin) VALUES (?, ?, ?, ?, 1)'
-).run(id, username, email, hash);
+  'INSERT INTO users (id, username, email, email_confirmed_at, password_hash, is_admin) VALUES (?, ?, ?, ?, ?, 1)'
+).run(id, username, email, email && new Date().toISOString(), hash);
 
 console.log(`[seed] Admin user '${username}' created with id ${id}`);

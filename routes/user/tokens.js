@@ -41,14 +41,14 @@ function clearAuthCookies(res) {
 
 // Hands the client its new tokens. Cookie mode keeps the refresh token out of the
 // body; body mode (the GM backend's server-to-server refresh, frozen player builds)
-// still returns it.
-function sendTokens(req, res, status, accessToken, refreshToken, { cookieMode = req.body?.refreshMode === 'cookie' } = {}) {
+// still returns it. `extra`: more fields for the body.
+function sendTokens(req, res, status, accessToken, refreshToken, { cookieMode = req.body?.refreshMode === 'cookie', extra = {} } = {}) {
   setAccessCookie(res, accessToken);
   if (cookieMode) {
     res.cookie(REFRESH_COOKIE, refreshToken, { ...refreshCookieOptions(), maxAge: authService.refreshTokenMaxAgeMs() });
-    return res.status(status).json({ accessToken });
+    return res.status(status).json({ accessToken, ...extra });
   }
-  return res.status(status).json({ refreshToken, accessToken });
+  return res.status(status).json({ refreshToken, accessToken, ...extra });
 }
 
 /** Signs `user` (a users row) in: a new access and refresh token, sent as sendTokens does. */

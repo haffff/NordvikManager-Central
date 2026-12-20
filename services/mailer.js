@@ -73,4 +73,29 @@ function sendPasswordReset({ to, username, link, validMinutes }) {
   });
 }
 
-module.exports = { check, send, sendPasswordReset, setTransport };
+function sendEmailConfirmation({ to, username, link, validHours }) {
+  return send({
+    to,
+    subject: 'Confirm your email for NordvikManager',
+    text:
+      `Hello ${username},\n\n` +
+      'This address was entered for this NordvikManager account. If you did that, open\n' +
+      `this link within ${validHours} hours and press Confirm:\n\n${link}\n\n` +
+      'It is used only to reset a forgotten password and for messages about your account.\n\n' +
+      'If it is not your account, ignore this mail and do not confirm: the address will not be used.\n',
+  });
+}
+
+function sendEmailChangeNotice({ to, username }) {
+  return send({
+    to,
+    subject: 'The email of your NordvikManager account is being changed',
+    text:
+      `Hello ${username},\n\n` +
+      'Someone signed in to your account asked to use another email address for it. This one\n' +
+      'stays in use until the new one is confirmed.\n\n' +
+      `If that was not you, change your password now: ${config.publicUrl}/profile\n`,
+  });
+}
+
+module.exports = { check, send, sendPasswordReset, sendEmailConfirmation, sendEmailChangeNotice, setTransport };

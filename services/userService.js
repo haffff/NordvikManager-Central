@@ -67,9 +67,13 @@ function nameTaken(username, exceptId = null) {
   return !!user && user.id !== exceptId;
 }
 
-function emailTaken(email, exceptId = null) {
+/**
+ * With `confirmedOnly` (the server confirms emails), an address an account never confirmed
+ * isn't taken: whoever confirms it gets it (confirmEmail).
+ */
+function emailTaken(email, exceptId = null, { confirmedOnly = false } = {}) {
   const user = findByEmail(email);
-  return !!user && user.id !== exceptId;
+  return !!user && user.id !== exceptId && (!confirmedOnly || !!user.email_confirmed_at);
 }
 
 /**
@@ -77,14 +81,14 @@ function emailTaken(email, exceptId = null) {
  * same transaction and may return a reason to stop (registration uses it for the invite).
  * Returns the new id, or { refused: reason }.
  */
-function create({ username, email = null, passwordHash, isAdmin = false }, { beforeInsert } = {}) {
+function create({ username, email = null, emailConfirmed = false, passwordHash, isAdmin = false }, { beforeInsert } = {}) {
   const id = randomUUID();
   const refused = uniqueWrite(() =>
     db.transaction(() => {
       const reason = beforeInsert?.();
       if (reason) return reason;
-      db.prepare('INSERT INTO users (id, username, email, password_hash, is_admin) VALUES (?, ?, ?, ?, ?)')
-        .run(id, username, email || null, passwordHash, isAdmin ? 1 : 0);
+      db.prepare('INSERT INTO users (id, username, email, email_confirmed_at, password_hash, is_admin) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(id, username, email || null, email && emailConfirmed ? new Date().toISOString() : null, passwordHash, isAdmin ? 1 : 0);
       return null;
     })()
   );
@@ -93,13 +97,18 @@ function create({ username, email = null, passwordHash, isAdmin = false }, { bef
 
 /**
  * Changes a user's username, email and/or nickname; a field left undefined is kept, an
- * email or nickname given as null or '' is cleared. Returns the updated row; 404/409 as UserError.
+ * email or nickname given as null or '' is cleared. An email set here is in use at once
+ * (`emailConfirmed`: an admin vouches for it) and replaces one waiting for confirmation.
+ * Returns the updated row; 404/409 as UserError.
  */
-function update(id, { username, email, nickname }) {
+function update(id, { username, email, emailConfirmed = false, nickname }) {
   const sets = [];
   const args = [];
   if (username !== undefined) { sets.push('username = ?'); args.push(username); }
-  if (email !== undefined) { sets.push('email = ?'); args.push(email || null); }
+  if (email !== undefined) {
+    sets.push('email = ?', 'email_confirmed_at = ?', 'pending_email = NULL');
+    args.push(email || null, email && emailConfirmed ? new Date().toISOString() : null);
+  }
   if (nickname !== undefined) { sets.push('nickname = ?'); args.push(nickname || null); }
   const before = findById(id);
   if (!before) throw new UserError(404, 'User not found');
@@ -118,6 +127,32 @@ function update(id, { username, email, nickname }) {
 // mailbox they went to may no longer be the owner's.
 function voidResetLinks(id) {
   db.prepare('UPDATE password_resets SET used = 1 WHERE user_id = ? AND used = 0').run(id);
+}
+
+/** Whether the user may run games: true, or false to refuse it (services/hosting.js). 404 if unknown. */
+function setTrusted(id, trusted) {
+  const { changes } = db.prepare("UPDATE users SET trusted = ?, updated_at = datetime('now') WHERE id = ?").run(trusted ? 1 : 0, id);
+  if (!changes) throw new UserError(404, 'User not found');
+}
+
+/** The address the user wants to use, until they confirm it; null = none. */
+function setPendingEmail(id, email) {
+  db.prepare("UPDATE users SET pending_email = ?, updated_at = datetime('now') WHERE id = ?").run(email, id);
+}
+
+/**
+ * `email` is proven to be the user's: it becomes the account's. An account that had it
+ * without ever confirming it loses it; one that confirmed it keeps it (409).
+ */
+function confirmEmail(id, email) {
+  db.prepare('UPDATE users SET email = NULL WHERE email = ? COLLATE NOCASE AND id <> ? AND email_confirmed_at IS NULL').run(email, id);
+  return update(id, { email, emailConfirmed: true });
+}
+
+/** The address in use is proven to be the user's (a mailed link was opened). */
+function markEmailConfirmed(id) {
+  db.prepare('UPDATE users SET email_confirmed_at = ? WHERE id = ? AND email IS NOT NULL AND email_confirmed_at IS NULL')
+    .run(new Date().toISOString(), id);
 }
 
 /** Stores a new (hashed) password; mailed recovery links stop working. False if the user is gone. */
@@ -172,18 +207,19 @@ function deleteUser(id) {
 /** A page of users, newest first, optionally only those whose name or email contains `q`. */
 function list(page = 1, q = '') {
   const offset = (page - 1) * PAGE_SIZE;
-  const filter = q ? `WHERE username LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\'` : '';
+  const filter = q ? `WHERE username LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\' OR pending_email LIKE ? ESCAPE '\\'` : '';
   const pattern = `%${String(q).replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-  const filterArgs = q ? [pattern, pattern] : [];
+  const filterArgs = q ? [pattern, pattern, pattern] : [];
   const total = db.prepare(`SELECT COUNT(*) AS count FROM users ${filter}`).get(...filterArgs).count;
   const rows = db
     .prepare(
-      `SELECT id, username, email, is_admin, nickname, avatar_url, created_at
+      `SELECT id, username, email, email_confirmed_at, pending_email, is_admin, trusted, nickname, avatar_url, created_at
        FROM users ${filter} ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?`
     )
     .all(...filterArgs, PAGE_SIZE, offset);
   const data = rows.map(toAdminListItem);
-  return { data, page, total, count: data.length };
+  const newToday = db.prepare("SELECT COUNT(*) AS count FROM users WHERE created_at >= datetime('now', '-1 day')").get().count;
+  return { data, page, total, count: data.length, newToday };
 }
 
 /** The shape the admin panel's list uses. */
@@ -192,7 +228,10 @@ function toAdminListItem(u) {
     id: u.id,
     userName: u.username,
     email: u.email,
+    emailConfirmed: !!u.email_confirmed_at,
+    pendingEmail: u.pending_email ?? null,
     admin: u.is_admin === 1,
+    trusted: u.trusted === null ? null : u.trusted === 1,
     nickname: u.nickname,
     avatarUrl: u.avatar_url,
     createdAt: u.created_at,
@@ -230,6 +269,10 @@ module.exports = {
   emailTaken,
   create,
   update,
+  setTrusted,
+  setPendingEmail,
+  confirmEmail,
+  markEmailConfirmed,
   setPassword,
   setKeyBindings,
   setAdmin,

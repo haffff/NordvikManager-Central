@@ -6,6 +6,7 @@ const { rateLimit } = require('express-rate-limit');
 
 const config = require('../../config/config');
 const authService = require('../../services/authService');
+const emailConfirmation = require('../../services/emailConfirmation');
 const userService = require('../../services/userService');
 const mailer = require('../../services/mailer');
 const logger = require('../../logger');
@@ -45,6 +46,16 @@ async function checkCurrentPassword(req, res) {
   return user;
 }
 
+// For the routes that take a mailed link or send one, without a sign-in.
+const recoveryLimiter = (limit) =>
+  rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many attempts from your address. Please wait an hour and try again.' },
+  });
+
 const currentPasswordField = () => passwordField('currentPassword', 'Your current password');
 
 // GET /api/user/userinfo
@@ -57,6 +68,9 @@ router.get('/userinfo', auth, (req, res) => {
     admin: user.is_admin === 1,
     userName: user.username,
     email: user.email,
+    emailConfirmed: !!user.email_confirmed_at,
+    pendingEmail: user.pending_email ?? null,
+    emailConfirmation: emailConfirmation.enabled(),
     nickname: user.nickname ?? null,
     createdAt: user.created_at,
   });
@@ -119,6 +133,8 @@ router.post(
 );
 
 // POST /api/user/account/email { email, currentPassword }  (empty email removes it)
+// Where emails are confirmed, the new one waits for that, and the old one stays in use and is
+// told; the answer's `mailSent` says whether a mail could go out.
 router.post(
   '/account/email',
   auth,
@@ -126,12 +142,56 @@ router.post(
   validate,
   async (req, res) => {
     const email = req.body.email || null;
-    if (email && userService.emailTaken(email, req.user.id)) {
+    const confirming = emailConfirmation.enabled();
+    if (email && userService.emailTaken(email, req.user.id, { confirmedOnly: confirming })) {
       return res.status(409).json({ error: "This email address is already used by another account." });
     }
-    if (!(await checkCurrentPassword(req, res))) return;
-    const user = userService.update(req.user.id, { email });
-    res.json({ email: user.email ?? null });
+    const before = await checkCurrentPassword(req, res);
+    if (!before) return;
+    if (!email || !confirming) {
+      return res.json(emailState(userService.update(before.id, { email })));
+    }
+    if (email === before.email && before.email_confirmed_at) {
+      userService.setPendingEmail(before.id, null); // back to the one in use
+      return res.json(emailState(userService.findById(before.id)));
+    }
+    const mailSent = emailConfirmation.request(before.id, email);
+    if (before.email && before.email !== email) emailConfirmation.notifyOldAddress(before);
+    res.json({ ...emailState(userService.findById(before.id)), mailSent });
+  }
+);
+
+const emailState = (user) => ({
+  email: user.email ?? null,
+  emailConfirmed: !!user.email_confirmed_at,
+  pendingEmail: user.pending_email ?? null,
+});
+
+// POST /api/user/account/email/resend
+// Mails the link again: for the address waiting, or the one in use if it was never confirmed.
+router.post('/account/email/resend', auth, (req, res) => {
+  const user = userService.findById(req.user.id);
+  const email = user.pending_email ?? (user.email_confirmed_at ? null : user.email);
+  if (!email) return res.status(409).json({ error: 'There is no email address to confirm.' });
+  if (!emailConfirmation.enabled()) return res.status(404).json({ error: 'This server does not send mail, so addresses need no confirming.' });
+  if (!emailConfirmation.request(user.id, email)) {
+    return res.status(429).json({ error: 'No more confirmation mails can be sent today. Look in your spam folder, or try again tomorrow.' });
+  }
+  res.json(emailState(userService.findById(user.id)));
+});
+
+// POST /api/user/confirmemail { token }
+// The mailed link's page posts it when the person presses Confirm (mail scanners open links
+// by themselves, so opening the page alone must not use it up). Needs no sign-in.
+router.post(
+  '/confirmemail',
+  recoveryLimiter(20),
+  [bodyText('token', { label: 'The confirmation token', max: 200 })],
+  validate,
+  (req, res) => {
+    const user = emailConfirmation.confirm(req.body.token);
+    if (!user) return res.status(400).json({ error: 'This link is invalid, already used or expired. Links last 48 hours, and only the newest one works. You can ask for a new one on your account page.' });
+    res.json({ userName: user.username, email: user.email });
   }
 );
 
@@ -171,15 +231,6 @@ router.post(
 );
 
 // ── Password recovery ────────────────────────────────────────────────────────
-
-const recoveryLimiter = (limit) =>
-  rateLimit({
-    windowMs: 60 * 60 * 1000,
-    limit,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: { error: 'Too many password recovery attempts from your address. Please wait an hour and try again.' },
-  });
 
 const FORGOT_ANSWER = {
   message: 'If that account exists and has an email address, a link to reset its password is on its way.',
@@ -235,6 +286,7 @@ router.post(
     const hash = await authService.hashPassword(req.body.newPassword);
     const userId = authService.consumePasswordResetToken(req.body.token);
     if (!userId || !userService.setPassword(userId, hash)) return invalid();
+    userService.markEmailConfirmed(userId); // only its owner could open the link
     authService.revokeRefreshTokensForUser(userId);
     // Whoever forgot the password has likely just failed to sign in too often.
     forgetFailedLogins(req);

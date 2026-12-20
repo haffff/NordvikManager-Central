@@ -3,11 +3,12 @@
 // The account page (/profile). Modes:
 //   /profile?userId=…      someone's public profile
 //   /profile/reset#token=… choose a new password from a mailed link
+//   /profile/confirm#token=… confirm an email from a mailed link
 //   /profile               your own account, or the sign-in form
 // No inline scripts or handlers (CSP): everything is wired up here.
 
 const $ = (id) => document.getElementById(id);
-const VIEWS = ['view-public', 'view-missing', 'view-login', 'view-reset', 'view-account'];
+const VIEWS = ['view-public', 'view-missing', 'view-login', 'view-reset', 'view-confirm', 'view-account'];
 
 function show(view) {
   $('loading').hidden = true;
@@ -171,6 +172,30 @@ function showReset() {
   show('view-reset');
 }
 
+// ── Confirm an email from a mailed link ───────────────────────────────────────
+
+function showConfirm() {
+  document.title = 'Confirm your email · NordvikManager';
+  const token = new URLSearchParams(location.hash.slice(1)).get('token');
+  if (!token) {
+    $('missing-text').textContent = 'This link is incomplete. Open the link from the mail again, or ask for a new one on your account page.';
+    show('view-missing');
+    return;
+  }
+  history.replaceState(null, '', location.pathname); // out of the address bar and history
+
+  onSubmit($('confirm-form'), async () => {
+    const form = $('confirm-form');
+    const res = await request('POST', 'confirmemail', { token });
+    if (!res.ok) { say(form, await errorText(res)); return; }
+    const { userName, email } = await res.json();
+    form.hidden = true;
+    $('confirm-done').textContent = `${email} is now the email of ${userName}.`;
+    $('confirm-done').hidden = false;
+  });
+  show('view-confirm');
+}
+
 // ── Own account ───────────────────────────────────────────────────────────────
 
 function renderAccount() {
@@ -180,9 +205,21 @@ function renderAccount() {
   $('acct-badge').hidden = !me.admin;
   $('acct-admin-link').hidden = !me.admin;
   $('acct-public-link').href = `/profile?userId=${encodeURIComponent(me.id)}`;
-  $('no-email-hint').hidden = !!me.email;
+  renderEmailState();
   $('nickname-form').elements.nickname.value = me.nickname || '';
-  $('email-form').elements.email.value = me.email || '';
+  $('email-form').elements.email.value = me.pendingEmail || me.email || '';
+}
+
+function renderEmailState() {
+  const waiting = me.pendingEmail && me.pendingEmail !== me.email;
+  const unconfirmed = me.emailConfirmation && (me.pendingEmail || (me.email && !me.emailConfirmed));
+  $('no-email-hint').hidden = !!(me.email || me.pendingEmail);
+  $('confirm-email-hint').hidden = !unconfirmed;
+  if (!unconfirmed) return;
+  const until = me.email ? `Until then, ${me.email} stays in use.` : "Until then, it can't be used to reset your password.";
+  $('confirm-email-text').textContent = waiting
+    ? `${me.pendingEmail} is waiting for confirmation: open the link in the mail we sent there (look in spam too). ${until}`
+    : `${me.email} is not confirmed yet. Confirm it, so a password reset surely reaches you.`;
 }
 
 async function loadMe() {
@@ -213,10 +250,26 @@ onSubmit($('email-form'), async ({ email, currentPassword }) => {
   if (!currentPassword) { say(form, 'Enter your current password to change the email.'); return; }
   const res = await api('POST', 'account/email', { email: email.trim(), currentPassword });
   if (!res.ok) { say(form, await errorText(res)); return; }
-  me.email = (await res.json()).email;
+  const { mailSent, ...state } = await res.json();
+  Object.assign(me, state);
   form.elements.currentPassword.value = '';
   renderAccount();
-  say(form, me.email ? 'Email saved.' : 'Email removed.', 'ok');
+  if (mailSent === false) say(form, 'Saved, but no more confirmation mails can be sent today. Use "Send the mail again" tomorrow.');
+  else if (me.pendingEmail) say(form, `We sent a mail to ${me.pendingEmail}. Open its link to confirm the address.`, 'ok');
+  else say(form, me.email ? 'Email saved.' : 'Email removed.', 'ok');
+});
+
+onSubmit($('resend-form'), async () => {
+  const form = $('resend-form');
+  const res = await api('POST', 'account/email/resend');
+  if (!res.ok) {
+    // The reason differs from the usual "too many attempts": say it as it came.
+    const body = await res.json().catch(() => ({}));
+    say(form, body.error || 'Something went wrong.');
+    return;
+  }
+  Object.assign(me, await res.json());
+  say(form, `Sent to ${me.pendingEmail}.`, 'ok');
 });
 
 onSubmit($('password-form'), async ({ currentPassword, newPassword, confirm }) => {
@@ -258,6 +311,7 @@ async function start() {
   const path = location.pathname.replace(/\/+$/, '');
   const userId = new URLSearchParams(location.search).get('userId');
   if (path === '/profile/reset') return showReset();
+  if (path === '/profile/confirm') return showConfirm();
   if (userId) return showPublic(userId);
 
   $('nav-account').setAttribute('aria-current', 'page');

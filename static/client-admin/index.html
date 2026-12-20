@@ -308,7 +308,7 @@
 
       <!-- Users list -->
       <div class="card">
-        <h2>All Users</h2>
+        <h2>All Users <span id="users-new" style="color:var(--text-dim); font-size:.8rem; font-weight:400"></span></h2>
         <div class="form-row" style="margin-bottom:.8rem">
           <div class="form-group" style="flex:1; max-width:320px">
             <label for="users-search">Search by name or email</label>
@@ -414,7 +414,7 @@
       <input id="edit-username" type="text" maxlength="100" />
     </div>
     <div class="form-group">
-      <label for="edit-email">Email (empty = none)</label>
+      <label for="edit-email">Email (empty = none; counts as confirmed)</label>
       <input id="edit-email" type="email" maxlength="254" />
     </div>
     <div class="form-group">

@@ -71,6 +71,7 @@ h2 { font: 500 1.05rem var(--font-display); color: var(--moon); letter-spacing: 
 
 .badge { display: inline-block; font-size: .7rem; text-transform: uppercase; letter-spacing: .1em; padding: 1px 8px; border: 1px solid var(--ember); color: var(--ember); margin-right: 6px; vertical-align: 1px; }
 
+#resend-form { margin-top: 8px; gap: 6px; align-items: flex-start; }
 .notice { border: 1px solid var(--ember); color: var(--moon); padding: 12px 16px; font-size: .9rem; }
 
 /* ── Forms ── */
