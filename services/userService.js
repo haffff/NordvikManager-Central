@@ -101,21 +101,34 @@ function update(id, { username, email, nickname }) {
   if (username !== undefined) { sets.push('username = ?'); args.push(username); }
   if (email !== undefined) { sets.push('email = ?'); args.push(email || null); }
   if (nickname !== undefined) { sets.push('nickname = ?'); args.push(nickname || null); }
-  if (!findById(id)) throw new UserError(404, 'User not found');
+  const before = findById(id);
+  if (!before) throw new UserError(404, 'User not found');
   if (sets.length) {
     uniqueWrite(() =>
-      db.prepare(`UPDATE users SET ${sets.join(', ')}, updated_at = datetime('now') WHERE id = ?`).run(...args, id)
+      db.transaction(() => {
+        db.prepare(`UPDATE users SET ${sets.join(', ')}, updated_at = datetime('now') WHERE id = ?`).run(...args, id);
+        if (email !== undefined && (email || null) !== before.email) voidResetLinks(id);
+      })()
     );
   }
   return findById(id);
 }
 
-/** Stores a new (hashed) password. False if the user is gone. */
+// Recovery links already mailed stop working when the password or the email changes: the
+// mailbox they went to may no longer be the owner's.
+function voidResetLinks(id) {
+  db.prepare('UPDATE password_resets SET used = 1 WHERE user_id = ? AND used = 0').run(id);
+}
+
+/** Stores a new (hashed) password; mailed recovery links stop working. False if the user is gone. */
 function setPassword(id, passwordHash) {
-  const result = db
-    .prepare("UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ?")
-    .run(passwordHash, id);
-  return result.changes === 1;
+  return db.transaction(() => {
+    const result = db
+      .prepare("UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ?")
+      .run(passwordHash, id);
+    voidResetLinks(id);
+    return result.changes === 1;
+  })();
 }
 
 /** Stores the user's keyboard bindings (checked by the route), as JSON. */

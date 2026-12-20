@@ -12,6 +12,7 @@ const logger = require('../../logger');
 const auth = require('../../middleware/auth');
 const {
   validate,
+  EMAIL_NORMALIZATION,
   emailField,
   newPasswordField,
   passwordField,
@@ -20,6 +21,7 @@ const {
   queryText,
   NICKNAME_MAX,
 } = require('../../middleware/validate');
+const { forgetFailedLogins } = require('./limits');
 const { clearAuthCookies, signIn } = require('./tokens');
 
 // The signed-in user's own account (the profile page, static/profile/), public profiles,
@@ -191,8 +193,10 @@ router.post(
   recoveryLimiter(5),
   [
     bodyText('login', { label: 'Username or email', max: 254 }),
-    // An email is normalized the way it was when stored (middleware/validate.js emailField).
-    body('login').if(body('login').contains('@')).normalizeEmail(),
+    // An email is normalized the way it was when stored (middleware/validate.js), but also
+    // looked up as typed: the first admin's (ADMIN_EMAIL, db/seed.js) was stored as it is.
+    (req, _res, next) => { req.loginAsTyped = req.body?.login; next(); },
+    body('login').if(body('login').contains('@')).normalizeEmail(EMAIL_NORMALIZATION),
   ],
   validate,
   (req, res) => {
@@ -201,7 +205,7 @@ router.post(
     }
     res.json(FORGOT_ANSWER);
 
-    const user = userService.findByLogin(req.body.login);
+    const user = userService.findByLogin(req.loginAsTyped) ?? userService.findByLogin(req.body.login);
     if (!user?.email) return;
     const token = authService.createPasswordResetToken(user.id);
     const link = `${config.publicUrl}/profile/reset#token=${encodeURIComponent(token)}`;
@@ -224,7 +228,7 @@ router.post(
   [bodyText('token', { label: 'The reset token', max: 200 }), newPasswordField('newPassword')],
   validate,
   async (req, res) => {
-    const invalid = () => res.status(400).json({ error: 'This reset link is invalid, already used or expired (links last one hour). Ask for a new one.' });
+    const invalid = () => res.status(400).json({ error: 'This reset link is invalid, already used or expired. Links last one hour, and only the newest one works. Ask for a new one.' });
     // Checked before the hash, used up after it: a wrong link costs no hash, and a hash the
     // server is too busy for (503) leaves the link usable.
     if (!authService.peekPasswordResetToken(req.body.token)) return invalid();
@@ -232,6 +236,8 @@ router.post(
     const userId = authService.consumePasswordResetToken(req.body.token);
     if (!userId || !userService.setPassword(userId, hash)) return invalid();
     authService.revokeRefreshTokensForUser(userId);
+    // Whoever forgot the password has likely just failed to sign in too often.
+    forgetFailedLogins(req);
     res.sendStatus(200);
   }
 );
