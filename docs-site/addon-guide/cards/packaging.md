@@ -56,9 +56,9 @@ in three steps:
 
 Templates refer to those files as `<key>_<card project>.js`, for example `dnd5e_dnd5e-nordvikcard.js`.
 
-To try it, install `packed.zip` in *Addons → Addons*, on the **Install** tab. To try a new build of an
-addon that's already installed, uninstall it first (**Installed** tab); installing a file never replaces
-an installed addon.
+To try it, install `packed.zip` in *Addons → Addons*, on the **Install** tab. If the game already has
+the addon, the file replaces it, whatever its version, like an update. Before 0.0.5 an installed addon was
+kept, so it had to be uninstalled first (**Installed** tab).
 
 :::warning[Don't commit build output]
 `packed/`, `packed.zip` and each card's `dist/` are build output. Keep them out of git.
