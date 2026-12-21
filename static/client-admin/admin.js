@@ -420,7 +420,7 @@ async function loadGames() {
         <div class="game-meta">Last started ${g.lastStartedAt ? fmtDate(g.lastStartedAt) : 'never'} · ${Number(g.players) || 0} players${g.isPublic ? ' · Public' : ''}${g.passwordRequired ? ' · Password' : ''}</div>
       </div>
       <button class="btn btn-red btn-sm unlink-btn" data-id="${escHtml(g.id)}"
-        ${g.running ? 'disabled title="Running on its GM server right now"' : ''}>Unlink</button>
+        ${g.running ? 'disabled title="Running on its GM server, or was until a few minutes ago"' : ''}>Unlink</button>
     </li>`).join('');
   const byId = new Map(games.map((g) => [g.id, g]));
   $('games-list').querySelectorAll('.unlink-btn').forEach((btn) => {

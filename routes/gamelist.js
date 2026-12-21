@@ -104,7 +104,7 @@ router.get(
       players: s.players,
       createdAt: s.created_at,
       lastStartedAt: s.last_gm_seen_at,
-      running: signalingService.isGmAlreadyConnected(s.id),
+      running: signalingService.isGameInUse(s.id),
     }));
     res.json({ games, limit: owner.is_admin === 1 ? 0 : config.maxGamesPerAccount });
   }
@@ -114,8 +114,8 @@ router.get(
 // Takes a game off this server (its owner, or an admin): it leaves the list and the limit,
 // and who had joined it is forgotten. The game itself lives on its GM server and stays as
 // it is; started again, that server registers it anew (a 404 on updategame), and returning
-// players get their old player back, as the GM server knows them by account. A running
-// game is refused: its GM server would go on serving a game that is gone from here.
+// players get their old player back, as the GM server knows them by account. That counts as
+// a new game, also toward MAX_NEW_GAMES_PER_DAY. A game in use is refused (isGameInUse).
 router.post(
   '/unlink',
   auth,
@@ -127,9 +127,10 @@ router.post(
     if (session.owner_id !== req.user.id && !req.user.isAdmin) {
       return res.status(403).json({ error: "Only the game's owner or an administrator can unlink this game." });
     }
-    if (signalingService.isGmAlreadyConnected(session.id)) {
+    // Also a GM server that dropped a moment ago: it reconnects to a game that's gone.
+    if (signalingService.isGameInUse(session.id)) {
       return res.status(409).json({
-        error: 'This game is running on its GM server right now. Stop it there first, or delete it in the GM app, which unlinks it too.',
+        error: 'This game is running on its GM server, or was until a few minutes ago. Stop it there first, or delete it in the GM app, which unlinks it too.',
         code: 'game_running',
       });
     }

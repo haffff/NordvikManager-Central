@@ -137,6 +137,22 @@ test("a running game can't be unlinked: its GM server still serves it", async ()
   }
 });
 
+test('a GM server that dropped a moment ago still holds its game: unlink waits a few minutes', async () => {
+  const owner = createUser('unlink-blip');
+  const game = await sessionService.createSession(owner, { name: 'Blip' });
+  startGm(game.id, owner)(); // connected, then gone
+
+  const res = await call('POST', '/api/gamelist/unlink', owner, { gameId: game.id });
+  assert.equal(res.status, 409);
+  assert.equal((await res.json()).code, 'game_running');
+  const listed = (await (await call('GET', '/api/gamelist/registered', owner)).json()).games[0];
+  assert.equal(listed.running, true, 'shown as in use, so its Unlink is off');
+
+  // Five minutes on: no longer in use (and the mark is dropped), so it unlinks.
+  assert.equal(signaling.isGameInUse(game.id, Date.now() + 5 * 60 * 1000 + 1), false);
+  assert.equal((await call('POST', '/api/gamelist/unlink', owner, { gameId: game.id })).status, 200);
+});
+
 test("only the owner or an admin unlinks; an unknown game is a 404", async () => {
   const owner = createUser('unlink-owner-3');
   const stranger = createUser('unlink-stranger');

@@ -23,6 +23,11 @@ const gmProtocols = new Map();
 // sessionId → number of consecutive ping timeouts (reset on any successful ping)
 const gmPingStrikes = new Map();
 
+// sessionId → when its GM socket went away (Date.now()), until it comes back: a GM server
+// that dropped for a moment reconnects, and its game is still in use meanwhile.
+const gmLeftAt = new Map();
+const GM_RECONNECT_GRACE_MS = 5 * 60 * 1000;
+
 // `${fromSocketId}:${toSocketId}` → { count, windowStart }
 const iceRateLimits = new Map();
 
@@ -44,6 +49,7 @@ function removePeer(socketId) {
       gmSockets.delete(peer.sessionId);
       gmProtocols.delete(peer.sessionId);
       gmPingStrikes.delete(peer.sessionId);
+      gmLeftAt.set(peer.sessionId, Date.now());
     }
   }
   peers.delete(socketId);
@@ -95,6 +101,20 @@ function getPeer(socketId) {
 function registerGm(sessionId, socketId, protocol) {
   gmSockets.set(sessionId, socketId);
   gmProtocols.set(sessionId, protocol);
+  gmLeftAt.delete(sessionId);
+}
+
+/**
+ * Whether the session's game is in use: its GM is connected, or left less than
+ * GM_RECONNECT_GRACE_MS ago and may be reconnecting (a network blip, ping timeouts).
+ */
+function isGameInUse(sessionId, now = Date.now()) {
+  if (gmSockets.has(sessionId)) return true;
+  const left = gmLeftAt.get(sessionId);
+  if (left === undefined) return false;
+  if (now - left < GM_RECONNECT_GRACE_MS) return true;
+  gmLeftAt.delete(sessionId);
+  return false;
 }
 
 function getGmProtocol(sessionId) {
@@ -230,6 +250,7 @@ module.exports = {
   getGmSessionIds,
   getGmProtocol,
   isGmAlreadyConnected,
+  isGameInUse,
   isSessionFull,
   inSameSession,
   checkIceRateLimit,

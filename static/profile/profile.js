@@ -315,7 +315,7 @@ function renderGames({ games, limit }) {
     unlink.textContent = 'Unlink';
     if (game.running) {
       unlink.disabled = true;
-      unlink.title = 'Running on its GM server right now: stop it there first.';
+      unlink.title = 'Running on its GM server, or was until a few minutes ago: stop it there first.';
     } else {
       unlink.addEventListener('click', () => openUnlink(game));
     }
