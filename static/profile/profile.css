@@ -74,6 +74,31 @@ h2 { font: 500 1.05rem var(--font-display); color: var(--moon); letter-spacing: 
 #resend-form { margin-top: 8px; gap: 6px; align-items: flex-start; }
 .notice { border: 1px solid var(--ember); color: var(--moon); padding: 12px 16px; font-size: .9rem; }
 
+/* ── Your games ── */
+.games { display: flex; flex-direction: column; gap: 12px; }
+.games__head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+.games__count { font-size: .85rem; color: var(--moon); }
+.games__list { list-style: none; display: flex; flex-direction: column; border-top: 1px solid var(--sky-3); }
+.game { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--sky-3); }
+.game__name { color: var(--moon); font-weight: 600; word-break: break-word; }
+.game__meta { font-size: .8rem; }
+.badge--live { border-color: var(--leaf); color: var(--leaf); margin: 0 0 0 8px; }
+.btn--sm { padding: 6px 12px; font-size: .7rem; flex-shrink: 0; align-self: center; }
+
+/* ── Dialog ── */
+.dialog {
+  margin: auto; max-width: 520px; width: calc(100% - 32px);
+  background: var(--sky-2); color: var(--moon-dim); border: 1px solid var(--sky-3); padding: 24px;
+  flex-direction: column; gap: 14px;
+}
+.dialog[open] { display: flex; }
+.dialog::backdrop { background: rgba(5, 8, 16, .7); }
+.dialog h2 { word-break: break-word; }
+.dialog__points { display: flex; flex-direction: column; gap: 8px; padding-left: 18px; font-size: .9rem; }
+.dialog__points strong { color: var(--moon); font-weight: 600; }
+.dialog__actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.dialog__actions .btn { align-self: auto; }
+
 /* ── Forms ── */
 .form { display: flex; flex-direction: column; gap: 14px; }
 .form--sub { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--sky-3); }
@@ -112,5 +137,7 @@ h2 { font: 500 1.05rem var(--font-display); color: var(--moon); letter-spacing: 
 
 @media (max-width: 520px) {
   h1 { font-size: 1.5rem; }
+  .game { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .game .btn--sm { align-self: flex-start; }
   .nav { gap: 12px; }
 }

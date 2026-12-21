@@ -195,6 +195,9 @@ function renderUsers(users, total, page) {
           ${u.admin ? '' : `<button class="btn btn-ghost btn-sm trust-btn" data-id="${escHtml(u.id)}" data-trust="${!isTrusted(u)}">
             ${isTrusted(u) ? 'Block Hosting' : 'Trust'}
           </button>`}
+          <button class="btn btn-ghost btn-sm games-btn" data-id="${escHtml(u.id)}">
+            Games (${Number(u.games) || 0})
+          </button>
           <button class="btn btn-ghost btn-sm reset-pw-btn"
             data-id="${escHtml(u.id)}" data-name="${escHtml(u.userName)}">
             Reset PW
@@ -219,6 +222,9 @@ function renderUsers(users, total, page) {
   });
   tbody.querySelectorAll('.trust-btn').forEach((btn) => {
     btn.addEventListener('click', () => setTrusted(btn.dataset.id, btn.dataset.trust === 'true'));
+  });
+  tbody.querySelectorAll('.games-btn').forEach((btn) => {
+    btn.addEventListener('click', () => openGamesModal(byId.get(btn.dataset.id)));
   });
   tbody.querySelectorAll('.reset-pw-btn').forEach((btn) => {
     btn.addEventListener('click', () => openResetModal(btn.dataset.id, btn.dataset.name));
@@ -377,6 +383,75 @@ $('reset-confirm').addEventListener('click', async () => {
   if (!res.ok) { $('reset-error').textContent = await errorText(res, 'Failed.'); return; }
   toast('Password reset.', 'ok');
   $('reset-modal').classList.remove('open');
+});
+
+// ── A user's games ────────────────────────────────────────────────────────────
+// Every game the account has registered (GET /api/gamelist/registered), running or not:
+// they all count toward its limit. Unlinking takes one off this server only.
+
+let gamesOwner = null;
+let unlinkTarget = null;
+
+async function openGamesModal(user) {
+  if (!user) return;
+  gamesOwner = user;
+  $('games-owner').textContent = user.userName;
+  $('games-summary').textContent = '';
+  $('games-error').textContent = '';
+  $('games-list').innerHTML = '<li class="loading">Loading…</li>';
+  $('games-modal').classList.add('open');
+  await loadGames();
+}
+
+async function loadGames() {
+  const res = await api('GET', `/api/gamelist/registered?userId=${encodeURIComponent(gamesOwner.id)}`);
+  if (!res.ok) {
+    $('games-list').innerHTML = '';
+    $('games-error').textContent = await errorText(res, 'Failed to load the games.');
+    return;
+  }
+  const { games, limit } = await res.json();
+  $('games-summary').textContent = limit ? `${games.length} of ${limit} games` : `${games.length} games (no limit)`;
+  if (!games.length) { $('games-list').innerHTML = '<li class="loading">No games.</li>'; return; }
+  $('games-list').innerHTML = games.map((g) => `
+    <li>
+      <div>
+        <strong>${escHtml(g.name)}</strong>${g.running ? ' <span class="badge badge-green">Running</span>' : ''}
+        <div class="game-meta">Last started ${g.lastStartedAt ? fmtDate(g.lastStartedAt) : 'never'} · ${Number(g.players) || 0} players${g.isPublic ? ' · Public' : ''}${g.passwordRequired ? ' · Password' : ''}</div>
+      </div>
+      <button class="btn btn-red btn-sm unlink-btn" data-id="${escHtml(g.id)}"
+        ${g.running ? 'disabled title="Running on its GM server, or was until a few minutes ago"' : ''}>Unlink</button>
+    </li>`).join('');
+  const byId = new Map(games.map((g) => [g.id, g]));
+  $('games-list').querySelectorAll('.unlink-btn').forEach((btn) => {
+    if (!btn.disabled) btn.addEventListener('click', () => openUnlinkModal(byId.get(btn.dataset.id)));
+  });
+}
+
+const closeGamesModal = () => $('games-modal').classList.remove('open');
+$('games-close').addEventListener('click', () => { closeGamesModal(); loadUsers(userPage); });
+$('games-modal').addEventListener('click', (e) => { if (e.target === $('games-modal')) { closeGamesModal(); loadUsers(userPage); } });
+
+function openUnlinkModal(game) {
+  unlinkTarget = game;
+  $('unlink-name').textContent = game.name;
+  $('unlink-error').textContent = '';
+  $('unlink-modal').classList.add('open');
+  setTimeout(() => $('unlink-cancel').focus(), 50);
+}
+
+const closeUnlinkModal = () => $('unlink-modal').classList.remove('open');
+$('unlink-cancel').addEventListener('click', closeUnlinkModal);
+$('unlink-modal').addEventListener('click', (e) => { if (e.target === $('unlink-modal')) closeUnlinkModal(); });
+
+$('unlink-confirm').addEventListener('click', async () => {
+  $('unlink-confirm').disabled = true;
+  const res = await api('POST', '/api/gamelist/unlink', { gameId: unlinkTarget.id });
+  $('unlink-confirm').disabled = false;
+  if (!res.ok && res.status !== 404) { $('unlink-error').textContent = await errorText(res, 'Failed to unlink.'); return; }
+  toast(`"${unlinkTarget.name}" unlinked.`, 'ok');
+  closeUnlinkModal();
+  await loadGames();
 });
 
 // ── Invites ───────────────────────────────────────────────────────────────────
