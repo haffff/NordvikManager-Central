@@ -37,6 +37,21 @@ function missingSettings() {
 }
 
 /**
+ * What's wrong with MAIL_FROM, or null. It is "address" or "Name <address>"; a name with
+ * no <…> ("NordvikManager noreply@example.com") is taken whole as the address, which the
+ * mail server may still accept, and the receiving one (Gmail: 553 5.1.7) then refuses.
+ */
+function fromAddressProblem(from) {
+  const value = String(from ?? '').trim();
+  const bracketed = /<([^<>]*)>\s*$/.exec(value);
+  const address = bracketed ? bracketed[1].trim() : value;
+  if (/^[^\s@<>"(),;:]+@[^\s@<>"(),;:]+\.[^\s@<>"(),;:]+$/.test(address)) return null;
+  return bracketed || !/\s/.test(value)
+    ? `"${address}" is not an email address`
+    : 'a name needs the address in <…>, as in: MAIL_FROM="NordvikManager <noreply@example.com>"';
+}
+
+/**
  * Connects and signs in to the mail server without sending anything, at startup: a wrong
  * setting shows in the log then, not when someone waits for a reset mail. With mail off, says which settings
  * it misses. Never throws.
@@ -49,6 +64,10 @@ async function check() {
     logger[host || user || from ? 'warn' : 'info'](`[mail] off: ${missing.join(', ')} not set, so no password reset or email confirmation`);
     return false;
   }
+  const fromProblem = fromAddressProblem(from);
+  if (fromProblem) {
+    logger.error(`[mail] MAIL_FROM is wrong, so mail servers will refuse what Central sends: ${fromProblem}.`);
+  }
   try {
     await getTransport().verify();
     logger.info(`[mail] password recovery is on: ${host}:${port} accepts mail`);
@@ -59,16 +78,26 @@ async function check() {
   }
 }
 
+/** "someone@example.com" → "…@example.com": enough to tell mail providers apart in the log. */
+const domainOf = (address) => `…@${String(address).split('@').pop()}`;
+
 /**
  * Sends a mail. Never throws: a failure is logged, since the caller (forgot password)
- * answers the same way whether or not a mail went out.
+ * answers the same way whether or not a mail went out. A mail the server took is logged
+ * too, with its answer: one that never arrives was then lost after it (spam, a refused
+ * sender address), not here.
  */
 async function send({ to, subject, text }) {
   try {
-    await getTransport().sendMail({ from: config.mail.from, to, subject, text });
+    const info = await getTransport().sendMail({ from: config.mail.from, to, subject, text });
+    if (info?.rejected?.length) {
+      logger.error(`[mail] ${config.mail.host} refused "${subject}" to ${domainOf(to)}: ${info.response ?? 'no answer'}`);
+      return false;
+    }
+    logger.info(`[mail] "${subject}" to ${domainOf(to)} taken by ${config.mail.host}: ${info?.response ?? 'ok'}`);
     return true;
   } catch (err) {
-    logger.error(`[mail] sending "${subject}" failed: ${err.message}`);
+    logger.error(`[mail] sending "${subject}" to ${domainOf(to)} failed: ${err.message}`);
     return false;
   }
 }
@@ -111,4 +140,4 @@ function sendEmailChangeNotice({ to, username }) {
   });
 }
 
-module.exports = { check, send, sendPasswordReset, sendEmailConfirmation, sendEmailChangeNotice, setTransport };
+module.exports = { check, fromAddressProblem, send, sendPasswordReset, sendEmailConfirmation, sendEmailChangeNotice, setTransport };
