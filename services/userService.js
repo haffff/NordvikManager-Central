@@ -213,7 +213,8 @@ function list(page = 1, q = '') {
   const total = db.prepare(`SELECT COUNT(*) AS count FROM users ${filter}`).get(...filterArgs).count;
   const rows = db
     .prepare(
-      `SELECT id, username, email, email_confirmed_at, pending_email, is_admin, trusted, nickname, avatar_url, created_at
+      `SELECT id, username, email, email_confirmed_at, pending_email, is_admin, trusted, nickname, avatar_url, created_at,
+              (SELECT COUNT(*) FROM game_sessions gs WHERE gs.owner_id = users.id) AS games
        FROM users ${filter} ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?`
     )
     .all(...filterArgs, PAGE_SIZE, offset);
@@ -235,6 +236,7 @@ function toAdminListItem(u) {
     nickname: u.nickname,
     avatarUrl: u.avatar_url,
     createdAt: u.created_at,
+    games: u.games ?? 0,
   };
 }
 

@@ -1,7 +1,7 @@
 'use strict';
 
 const express = require('express');
-const { validate, bodyText, bodyId, queryId, boolField } = require('../middleware/validate');
+const { validate, bodyText, bodyId, queryId, queryText, boolField } = require('../middleware/validate');
 const auth = require('../middleware/auth');
 const { largeBody } = require('../middleware/requestLimits');
 const authService = require('../services/authService');
@@ -9,6 +9,7 @@ const config = require('../config/config');
 const sessionService = require('../services/gameSessionService');
 const { hostingRefusal } = require('../services/hosting');
 const signalingService = require('../services/signalingService');
+const userService = require('../services/userService');
 const { rateLimit } = require('express-rate-limit');
 const logger = require('../logger');
 
@@ -74,6 +75,70 @@ const gameFields = () => [
 ];
 
 // GET /api/gamelist/getgames
+// Where an account sees and unlinks the games that fill its limit.
+const accountPage = () => (config.publicUrl ? `${config.publicUrl}/profile` : 'your account page (/profile)');
+const tooManyGamesText = () =>
+  `An account can have ${config.maxGamesPerAccount} games. Delete one you no longer play in your GM app, or unlink old ones at ${accountPage()}.`;
+
+// GET /api/gamelist/registered[?userId=]
+// Every game an account has registered here (the account page; an admin may ask for any
+// account's), also those whose GM server isn't running: /getgames lists only running ones,
+// yet they all count toward the limit until they're unlinked. `limit` 0 = none.
+router.get(
+  '/registered',
+  auth,
+  [queryText('userId', { label: 'The user id (userId)', optional: true, max: 100 })],
+  validate,
+  (req, res) => {
+    const userId = req.query.userId || req.user.id;
+    if (userId !== req.user.id && !req.user.isAdmin) {
+      return res.status(403).json({ error: "Only an administrator can see another account's games." });
+    }
+    const owner = userService.findById(userId);
+    if (!owner) return res.status(404).json({ error: 'User not found' });
+    const games = sessionService.getRegisteredSessions(userId).map((s) => ({
+      id: s.id,
+      name: s.name,
+      isPublic: s.is_public === 1,
+      passwordRequired: s.password_required === 1,
+      players: s.players,
+      createdAt: s.created_at,
+      lastStartedAt: s.last_gm_seen_at,
+      running: signalingService.isGmAlreadyConnected(s.id),
+    }));
+    res.json({ games, limit: owner.is_admin === 1 ? 0 : config.maxGamesPerAccount });
+  }
+);
+
+// POST /api/gamelist/unlink { gameId }
+// Takes a game off this server (its owner, or an admin): it leaves the list and the limit,
+// and who had joined it is forgotten. The game itself lives on its GM server and stays as
+// it is; started again, that server registers it anew (a 404 on updategame), and returning
+// players get their old player back, as the GM server knows them by account. A running
+// game is refused: its GM server would go on serving a game that is gone from here.
+router.post(
+  '/unlink',
+  auth,
+  [bodyId('gameId', 'The game id (gameId)')],
+  validate,
+  (req, res) => {
+    const session = sessionService.getSessionById(req.body.gameId);
+    if (!session) return res.status(404).json({ error: 'Session not found' });
+    if (session.owner_id !== req.user.id && !req.user.isAdmin) {
+      return res.status(403).json({ error: "Only the game's owner or an administrator can unlink this game." });
+    }
+    if (signalingService.isGmAlreadyConnected(session.id)) {
+      return res.status(409).json({
+        error: 'This game is running on its GM server right now. Stop it there first, or delete it in the GM app, which unlinks it too.',
+        code: 'game_running',
+      });
+    }
+    sessionService.deleteSession(session.id, req.user.id, req.user.isAdmin);
+    logger.info(`[gamelist] unlinked sessionId=${session.id} ownerId=${session.owner_id} by userId=${req.user.id}`);
+    res.sendStatus(200);
+  }
+);
+
 router.get('/getgames', auth, (req, res) => {
   const sessions = sessionService.getSessionsForUser(req.user.id)
     .filter((s) => signalingService.isGmAlreadyConnected(s.id));
@@ -158,7 +223,7 @@ router.post(
       isPublic: !!isPublic,
     }, { maxGames: req.user.isAdmin ? 0 : config.maxGamesPerAccount });
     if (!session) {
-      return res.status(409).json({ error: `An account can have ${config.maxGamesPerAccount} games. Delete one you no longer play to make room.`, code: 'too_many_games' });
+      return res.status(409).json({ error: tooManyGamesText(), code: 'too_many_games' });
     }
     res.status(201).json({
       id: session.id,

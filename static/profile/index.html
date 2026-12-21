@@ -131,6 +131,18 @@
         </form>
       </div>
 
+      <section class="panel games" id="games-panel" aria-labelledby="games-title">
+        <div class="games__head">
+          <h2 id="games-title">Your games on this server</h2>
+          <p class="games__count" id="games-count"></p>
+        </div>
+        <p class="hint">Each game you run is registered here, so players can find and join it. The game itself (maps, cards, characters, chat) is stored on your GM server. Unlink games you no longer run, for example from an old server, a test, or a computer you don't use anymore.</p>
+        <p class="notice" id="games-full" hidden></p>
+        <p class="msg" id="games-msg" role="alert"></p>
+        <ul class="games__list" id="games-list"></ul>
+        <p class="hint" id="games-empty" hidden>No games yet. Games you create in the GM app show up here.</p>
+      </section>
+
       <div class="grid">
         <form class="panel form" id="nickname-form" novalidate>
           <h2>Nickname</h2>
@@ -186,5 +198,22 @@
       </div>
     </section>
   </main>
+
+  <!-- Asked before a game is unlinked (profile.js, openUnlink) -->
+  <dialog class="dialog" id="unlink-dialog" aria-labelledby="unlink-title">
+    <h2 id="unlink-title">Unlink “<span id="unlink-name"></span>” from the server?</h2>
+    <ul class="dialog__points">
+      <li><strong>Your game stays as it is.</strong> Its maps, cards, characters and chat are on your GM server, and unlinking never touches them.</li>
+      <li>It leaves the game list here, and links to it stop working.</li>
+      <li>Players who joined it need to join again (with the password, if it has one). They come back as the same player, with their characters.</li>
+      <li>If your GM server still has this game, it registers it again the next time you start it, as a new game that counts toward your limit.</li>
+    </ul>
+    <p class="hint">To stop running a game for good, delete it in your GM app instead: that unlinks it too.</p>
+    <p class="msg" id="unlink-msg" role="alert"></p>
+    <div class="dialog__actions">
+      <button class="btn btn--ghost" type="button" id="unlink-cancel">Cancel</button>
+      <button class="btn btn--danger" type="button" id="unlink-confirm">Unlink</button>
+    </div>
+  </dialog>
 </body>
 </html>

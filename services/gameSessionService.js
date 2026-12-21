@@ -48,6 +48,23 @@ function getSessionsForUser(userId) {
     .all(userId, userId);
 }
 
+/**
+ * Every game the user has registered here, whether its GM server runs or not (they all
+ * count toward MAX_GAMES_PER_ACCOUNT), the most recently started first, with how many
+ * players have joined each.
+ */
+function getRegisteredSessions(ownerId) {
+  return db
+    .prepare(
+      `SELECT gs.id, gs.name, gs.is_public, gs.password_required, gs.created_at, gs.last_gm_seen_at,
+              (SELECT COUNT(*) FROM session_players sp WHERE sp.session_id = gs.id) AS players
+       FROM game_sessions gs
+       WHERE gs.owner_id = ?
+       ORDER BY gs.last_gm_seen_at IS NULL, gs.last_gm_seen_at DESC, gs.created_at DESC`
+    )
+    .all(ownerId);
+}
+
 async function joinSession(userId, sessionId, password) {
   const session = db.prepare('SELECT * FROM game_sessions WHERE id = ?').get(sessionId);
   if (!session) return { error: 'Session not found', status: 404 };
@@ -156,6 +173,7 @@ module.exports = {
   touchSession,
   getSessionById,
   getSessionsForUser,
+  getRegisteredSessions,
   getPublicSessions,
   joinSession,
   isMember,

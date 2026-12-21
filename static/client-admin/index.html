@@ -230,6 +230,12 @@
     .modal h3 { color: var(--gold); }
     .modal .form-group input { width: 100%; }
     .modal-actions { display: flex; gap: .6rem; justify-content: flex-end; }
+    .modal-wide { max-width: 640px; max-height: 85vh; overflow-y: auto; }
+    .games-list { list-style: none; display: flex; flex-direction: column; }
+    .games-list li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .6rem 0; border-bottom: 1px solid var(--border); }
+    .games-list li:last-child { border-bottom: none; }
+    .game-meta { color: var(--text-dim); font-size: .8rem; }
+    .modal-points { display: flex; flex-direction: column; gap: .4rem; padding-left: 1.1rem; font-size: .85rem; color: var(--text-dim); }
 
     .loading { color: var(--text-dim); padding: 1rem 0; text-align: center; font-size: .9rem; }
 
@@ -425,6 +431,37 @@
     <div class="modal-actions">
       <button class="btn btn-ghost btn-sm" id="edit-cancel">Cancel</button>
       <button class="btn btn-gold btn-sm" id="edit-confirm">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── A user's games ── -->
+<div class="modal-backdrop" id="games-modal">
+  <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="games-title">
+    <h3 id="games-title">Games of <span id="games-owner"></span></h3>
+    <p class="game-meta" id="games-summary"></p>
+    <ul class="games-list" id="games-list"></ul>
+    <div class="error-msg" id="games-error"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost btn-sm" id="games-close">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Unlink a game ── -->
+<div class="modal-backdrop" id="unlink-modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="unlink-title">
+    <h3 id="unlink-title">Unlink “<span id="unlink-name"></span>” from the server?</h3>
+    <ul class="modal-points">
+      <li>The game itself stays as it is on its GM server.</li>
+      <li>It leaves the game list and the account's limit; links to it stop working.</li>
+      <li>Players need to join again, and come back as the same player.</li>
+      <li>If its GM server still has the game, it registers it again when started, as a new game.</li>
+    </ul>
+    <div class="error-msg" id="unlink-error"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost btn-sm" id="unlink-cancel">Cancel</button>
+      <button class="btn btn-red btn-sm" id="unlink-confirm">Unlink</button>
     </div>
   </div>
 </div>

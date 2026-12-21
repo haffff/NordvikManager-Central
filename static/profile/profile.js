@@ -15,10 +15,12 @@ function show(view) {
   for (const v of VIEWS) $(v).hidden = v !== view;
 }
 
+// SQLite's datetime('now') is UTC without a zone: read it as UTC.
+const toDate = (value) => new Date(/Z|[+-]\d\d:?\d\d$/.test(value) ? value : `${value.replace(' ', 'T')}Z`);
+
 function fmtDate(value) {
   if (!value) return '—';
-  // SQLite's datetime('now') is UTC without a zone: read it as UTC.
-  const d = new Date(/Z|[+-]\d\d:?\d\d$/.test(value) ? value : `${value.replace(' ', 'T')}Z`);
+  const d = toDate(value);
   return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
@@ -30,7 +32,8 @@ function request(method, path, body) {
     opts.headers['Content-Type'] = 'application/json';
     opts.body = JSON.stringify(body);
   }
-  return fetch(`/api/user/${path}`, opts);
+  // A path of its own ("/api/gamelist/…"), or one under /api/user/.
+  return fetch(path.startsWith('/') ? path : `/api/user/${path}`, opts);
 }
 
 // A 401 gets one refresh (the httpOnly refresh cookie) and one more try.
@@ -234,7 +237,130 @@ async function showAccount() {
   if (!me) { signedIn = false; await showLogin(); return; }
   renderAccount();
   show('view-account');
+  loadGames();
 }
+
+// ── Your games ────────────────────────────────────────────────────────────────
+
+/** "today", "3 days ago", "2 months ago"… for when a game was last started. */
+function ago(value) {
+  if (!value) return null;
+  const days = Math.floor((Date.now() - toDate(value).getTime()) / 86400000);
+  if (Number.isNaN(days)) return null;
+  if (days < 1) return 'today';
+  if (days < 2) return 'yesterday';
+  if (days < 45) return `${days} days ago`;
+  const months = Math.round(days / 30);
+  return months < 12 ? `${months} months ago` : `over ${Math.floor(months / 12)} year${months >= 24 ? 's' : ''} ago`;
+}
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+async function loadGames() {
+  const msg = $('games-msg');
+  msg.textContent = '';
+  let res;
+  try {
+    res = await api('GET', '/api/gamelist/registered');
+  } catch {
+    res = null;
+  }
+  if (!res?.ok) {
+    msg.textContent = res ? await errorText(res, 'Could not load your games.') : 'Could not reach the server.';
+    msg.className = 'msg err';
+    return;
+  }
+  renderGames(await res.json());
+}
+
+function renderGames({ games, limit }) {
+  $('games-count').textContent = limit ? `${games.length} of ${limit}` : plural(games.length, 'game', 'games');
+  const full = limit > 0 && games.length >= limit;
+  $('games-full').hidden = !full;
+  $('games-full').textContent = full
+    ? `You have reached the limit of ${limit} games, so you can't create a new one. Unlink one you no longer run, or delete it in your GM app.`
+    : '';
+  $('games-empty').hidden = games.length > 0;
+
+  const list = $('games-list');
+  list.replaceChildren(...games.map((game) => {
+    const item = document.createElement('li');
+    item.className = 'game';
+
+    const main = document.createElement('div');
+    const name = document.createElement('span');
+    name.className = 'game__name';
+    name.textContent = game.name;
+    main.append(name);
+    if (game.running) {
+      const live = document.createElement('span');
+      live.className = 'badge badge--live';
+      live.textContent = 'Running';
+      main.append(live);
+    }
+    const meta = document.createElement('p');
+    meta.className = 'game__meta';
+    const started = ago(game.lastStartedAt);
+    meta.textContent = [
+      started ? `Last started ${started}` : 'Never started',
+      plural(game.players, 'player', 'players'),
+      game.isPublic ? 'Public' : null,
+      game.passwordRequired ? 'Password' : null,
+    ].filter(Boolean).join(' · ');
+    main.append(meta);
+
+    const unlink = document.createElement('button');
+    unlink.type = 'button';
+    unlink.className = 'btn btn--danger btn--sm';
+    unlink.textContent = 'Unlink';
+    if (game.running) {
+      unlink.disabled = true;
+      unlink.title = 'Running on its GM server right now: stop it there first.';
+    } else {
+      unlink.addEventListener('click', () => openUnlink(game));
+    }
+    item.append(main, unlink);
+    return item;
+  }));
+}
+
+let unlinking = null;
+
+function openUnlink(game) {
+  unlinking = game;
+  $('unlink-name').textContent = game.name;
+  $('unlink-msg').textContent = '';
+  $('unlink-confirm').disabled = false;
+  $('unlink-dialog').showModal();
+  $('unlink-cancel').focus(); // the safe choice first
+}
+
+$('unlink-cancel').addEventListener('click', () => $('unlink-dialog').close());
+
+$('unlink-confirm').addEventListener('click', async () => {
+  const button = $('unlink-confirm');
+  const msg = $('unlink-msg');
+  button.disabled = true;
+  try {
+    const res = await api('POST', '/api/gamelist/unlink', { gameId: unlinking.id });
+    if (!res.ok && res.status !== 404) { // 404: already gone, which is what was asked
+      msg.textContent = await errorText(res);
+      msg.className = 'msg err';
+      button.disabled = false;
+      return;
+    }
+  } catch {
+    msg.textContent = 'Could not reach the server. Check your connection and try again.';
+    msg.className = 'msg err';
+    button.disabled = false;
+    return;
+  }
+  const name = unlinking.name;
+  $('unlink-dialog').close();
+  await loadGames();
+  $('games-msg').textContent = `“${name}” was unlinked.`;
+  $('games-msg').className = 'msg ok';
+});
 
 onSubmit($('nickname-form'), async ({ nickname }) => {
   const form = $('nickname-form');
