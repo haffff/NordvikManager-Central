@@ -257,7 +257,13 @@ router.post(
     res.json(FORGOT_ANSWER);
 
     const user = userService.findByLogin(req.loginAsTyped) ?? userService.findByLogin(req.body.login);
-    if (!user?.email) return;
+    if (!user?.email) {
+      // A waiting (unconfirmed) address gets no reset link: services/emailConfirmation.js.
+      logger.info(user
+        ? `[recovery] no mail sent: userId=${user.id} has no confirmed email${user.pending_email ? ' (one waits for confirmation)' : ''}`
+        : '[recovery] no mail sent: no account has that username or email');
+      return;
+    }
     const token = authService.createPasswordResetToken(user.id);
     const link = `${config.publicUrl}/profile/reset#token=${encodeURIComponent(token)}`;
     logger.info(`[recovery] reset link created for userId=${user.id}`);

@@ -120,6 +120,12 @@ test('the mail settings are checked without throwing; port 465 means TLS', async
   assert.equal(config.mail.secure, true);
   mailer.setTransport({ verify: async () => true });
   assert.equal(await mailer.check(), true);
+  for (const good of ['noreply@example.com', 'NordvikManager <noreply@example.com>', '"Nordvik, GM" <a.b+c@mail.example.org>']) {
+    assert.equal(mailer.fromAddressProblem(good), null, good);
+  }
+  assert.match(mailer.fromAddressProblem('NordvikManager noreply@example.com'), /<…>/);
+  assert.match(mailer.fromAddressProblem('NordvikManager <noreply>'), /not an email address/);
+  assert.match(mailer.fromAddressProblem(''), /not an email address/);
   mailer.setTransport({ verify: async () => { throw new Error('535 authentication failed'); } });
   assert.equal(await mailer.check(), false);
 });

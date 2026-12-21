@@ -31,7 +31,10 @@ function takeMailPlace(address, now) {
     const since = new Date(now.getTime() - DAY_MS).toISOString();
     const hash = sha256(address.toLowerCase());
     const toAddress = db.prepare('SELECT COUNT(*) AS n FROM mails_sent WHERE address_hash = ? AND sent_at > ?').get(hash, since).n;
-    if (toAddress >= MAILS_PER_ADDRESS) return null;
+    if (toAddress >= MAILS_PER_ADDRESS) {
+      logger.info(`[mail] not sent: that address had its ${MAILS_PER_ADDRESS} mails in the last 24 hours`);
+      return null;
+    }
     const limit = config.confirmMailsDailyLimit;
     if (limit && db.prepare('SELECT COUNT(*) AS n FROM mails_sent WHERE sent_at > ?').get(since).n >= limit) {
       logger.warn(`[mail] the daily cap of ${limit} confirmation mails is reached (CONFIRM_MAILS_DAILY_LIMIT)`);
