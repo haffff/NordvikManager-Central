@@ -125,7 +125,7 @@ function list(user, { type, q, tag, mine = false, status, page = 1 }) {
   const total = db.prepare(`SELECT COUNT(*) AS n ${from}`).get(...args).n;
   const rows = db.prepare(`SELECT c.*, COALESCE(u.nickname, u.username) AS owner_name ${from}
     ORDER BY c.created_at DESC, c.rowid DESC LIMIT ? OFFSET ?`).all(...args, PAGE_SIZE, (page - 1) * PAGE_SIZE);
-  return { data: rows.map((r) => toDto(r, user)), page, total, count: rows.length };
+  return { data: rows.map((r) => toDto(r, user)), page, total, count: rows.length, pageSize: PAGE_SIZE };
 }
 
 // ── space ───────────────────────────────────────────────────────────────────

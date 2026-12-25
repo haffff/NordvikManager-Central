@@ -204,7 +204,7 @@ const spec = {
           { name: 'status', in: 'query', schema: { type: 'string', enum: ['draft', 'pending', 'published', 'hidden'] } },
           { name: 'page', in: 'query', schema: { type: 'integer' } },
         ],
-        responses: { 200: { description: '{ data: [item], page, total, count }' }, 403: { description: 'Not a trusted account' } },
+        responses: { 200: { description: '{ data: [item], page, total, count, pageSize }' }, 403: { description: 'Not a trusted account' } },
       },
       post: {
         tags: ['Content'],

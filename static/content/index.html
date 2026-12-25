@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <title>Shared content · NordvikManager</title>
+  <meta name="theme-color" content="#0D1424" />
+  <link rel="icon" href="/img/favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Inter:wght@400;500;600&display=swap" />
+  <link rel="stylesheet" href="/profile-assets/profile.css" />
+  <link rel="stylesheet" href="/content-assets/content.css" />
+  <script src="/content-assets/content.js" defer></script>
+</head>
+<body>
+  <header class="bar">
+    <div class="wrap bar__inner">
+      <a class="wordmark" href="/" aria-label="NordvikManager home">
+        <svg class="wordmark__moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2a10 10 0 1 0 7 17A8 8 0 0 1 15 2z" /></svg>
+        <span>Nordvik<span class="wordmark__thin">Manager</span></span>
+      </a>
+      <nav class="nav" aria-label="Main">
+        <a href="/user-guide">Guide</a>
+        <a href="/content" aria-current="page">Content</a>
+        <a href="/profile">Your account</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap main">
+    <p class="loading" id="loading">Loading…</p>
+
+    <!-- Signed out, not trusted, or the server can't be reached -->
+    <section class="panel narrow" id="view-stop" hidden>
+      <h1 id="stop-title"></h1>
+      <p class="sub" id="stop-text"></p>
+      <p class="aside"><a class="btn" id="stop-link" href="/profile"></a></p>
+    </section>
+
+    <section id="view-content" hidden>
+      <div>
+        <h1>Shared content</h1>
+        <p class="sub">Maps, portraits and tokens that people here share for your games.</p>
+      </div>
+
+      <nav class="tabs" aria-label="Shared content">
+        <a href="#browse">Browse</a>
+        <a href="#mine">My uploads</a>
+        <a href="#upload">Upload</a>
+      </nav>
+
+      <p class="msg" id="page-msg" role="status"></p>
+
+      <section id="tab-list" hidden>
+        <form class="search" id="search-form" role="search">
+          <label class="search__text">Search
+            <input name="q" type="search" maxlength="100" placeholder="Title, author or tag" />
+          </label>
+          <label>Type
+            <select name="type">
+              <option value="">All</option>
+              <option value="map">Maps</option>
+              <option value="portrait">Portraits</option>
+              <option value="token">Tokens</option>
+            </select>
+          </label>
+          <button class="btn" type="submit">Search</button>
+        </form>
+        <p class="hint" id="space" hidden></p>
+        <p class="hint" id="list-note"></p>
+        <ul class="cards" id="cards"></ul>
+        <div class="pager" id="pager" hidden>
+          <button class="btn" type="button" id="prev">Previous</button>
+          <span id="page-label"></span>
+          <button class="btn" type="button" id="next">Next</button>
+        </div>
+      </section>
+
+      <section id="tab-form" hidden>
+        <p class="notice" id="no-upload" hidden></p>
+        <form class="panel form" id="item-form" novalidate>
+          <h2 id="form-title">Share an image</h2>
+
+          <div class="picked">
+            <img id="preview" alt="Preview of the image" hidden />
+            <label class="drop" id="drop">
+              <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/avif" />
+              <strong id="drop-label">Choose an image, or drop it here</strong>
+              <span class="hint" id="file-note"></span>
+            </label>
+          </div>
+
+          <label>Title
+            <input name="title" type="text" maxlength="100" required autocomplete="off" />
+          </label>
+          <div class="pair">
+            <label>Type
+              <select name="type" required>
+                <option value="map">Map</option>
+                <option value="portrait">Portrait</option>
+                <option value="token">Token</option>
+              </select>
+            </label>
+            <label>Tags
+              <input name="tags" type="text" autocomplete="off" placeholder="cave, dark, underground" />
+              <span class="hint">Up to 10, separated by commas.</span>
+            </label>
+          </div>
+          <label>Licence
+            <select name="licence" required><option value="">Choose what others may do with it</option></select>
+            <span class="hint" id="licence-note"></span>
+          </label>
+          <div class="pair">
+            <label><span id="author-label">Author</span>
+              <input name="author" type="text" maxlength="100" autocomplete="off" />
+              <span class="hint">Who made it. Shown with the image.</span>
+            </label>
+            <label>Source link (optional)
+              <input name="sourceUrl" type="url" maxlength="500" autocomplete="off" placeholder="https://" />
+              <span class="hint">Where it was published, if anywhere.</span>
+            </label>
+          </div>
+          <label>Description (optional)
+            <textarea name="description" rows="4" maxlength="2000"></textarea>
+          </label>
+          <label class="check" id="may-share">
+            <input name="mayShare" type="checkbox" />
+            <span>I made this image, or its licence allows me to share it here.</span>
+          </label>
+
+          <progress id="progress" max="1" value="0" aria-label="Upload" hidden></progress>
+          <p class="msg" role="alert"></p>
+          <div class="actions">
+            <button class="btn btn--primary" type="submit" id="save">Share</button>
+            <a class="btn btn--ghost" href="#mine" id="cancel">Cancel</a>
+          </div>
+        </form>
+      </section>
+    </section>
+  </main>
+
+  <dialog class="dialog item" id="item-dialog" aria-labelledby="item-title">
+    <img class="item__image" id="item-image" alt="" />
+    <h2 id="item-title"></h2>
+    <p class="notice" id="item-status" hidden></p>
+    <p class="item__description" id="item-description"></p>
+    <ul class="tags" id="item-tags" aria-label="Tags"></ul>
+    <dl class="facts" id="item-facts"></dl>
+    <p class="msg err" id="item-msg" role="alert"></p>
+    <div class="dialog__actions">
+      <button class="btn btn--danger" type="button" id="item-delete">Delete</button>
+      <button class="btn" type="button" id="item-edit">Edit</button>
+      <a class="btn" id="item-open" target="_blank" rel="noopener">Full size</a>
+      <button class="btn btn--ghost" type="button" id="item-close">Close</button>
+    </div>
+  </dialog>
+</body>
+</html>

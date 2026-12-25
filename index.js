@@ -69,6 +69,12 @@ app.get(['/profile', '/profile/', '/profile/reset', '/profile/confirm'], (_req, 
   res.set('Referrer-Policy', 'no-referrer');
   res.sendFile('static/profile/index.html', { root: __dirname });
 });
+// The shared content page (browse, upload); its data comes from /api/content.
+app.use('/content-assets', express.static('static/content'));
+app.get('/content', (_req, res) => {
+  res.set('Cache-Control', 'no-cache');
+  res.sendFile('static/content/index.html', { root: __dirname });
+});
 if (mountDocs(app, config.docsDir)) {
   logger.info(`Docs site served from ${config.docsDir}`);
 } else {
