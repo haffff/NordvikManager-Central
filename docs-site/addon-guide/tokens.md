@@ -52,7 +52,7 @@ Each entry is `{ name, dtoProperty, label, source, group?, type? }`.
 
 ## Placing tokens: `BattleMap_token.CreateToken`
 
-Run it on the player's client, e.g. with a `RunClientCommand` step:
+Run it on the player's client, e.g. with a `ClientCommand` step:
 
 | Argument | |
 |---|---|
@@ -66,8 +66,9 @@ A menu item with `Location: "battlemap_add"` appears under the map's right-click
 
 ```json
 {
-  "Type": "RunClientCommand",
+  "Type": "ClientCommand",
   "Data": {
+    "Operation": "Run",
     "Panel": "BattleMap_token",
     "Command": "CreateToken",
     "Player": "%playerId%",

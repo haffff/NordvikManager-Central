@@ -72,8 +72,8 @@ they couldn't. Check with *RequirePermission* before the script when that matter
 | Function | Does | Returns |
 |---|---|---|
 | `game.find(what, options)` | *Find*. `options` takes the step's arguments in camelCase: `{ name, nameContains, property, mapId, allMaps, withCard, near, radius, includeTemplates, kind, state, key, type, first }` | The list (or with `first`, one item or `null`), with the fields of [Find](./steps.md#finding-things) |
-| `game.getProperty(id, name, fallback)` | *GetPropertyValue* | The value, or `fallback` |
-| `game.setProperty(id, name, value)` | *SetProperty* | — |
+| `game.getProperty(id, name, fallback)` | *Property* `Get` | The value, or `fallback` |
+| `game.setProperty(id, name, value)` | *Property* `Set` | — |
 | `game.roll(formula)` | *RollDice* (not posted to chat) | The roll: `{ result, … }` |
 | `game.chat(text, { title, to })` | *SendChat* with the Text template; `to` whispers to a player | — |
 | `game.log(message)` | *Log* | — |

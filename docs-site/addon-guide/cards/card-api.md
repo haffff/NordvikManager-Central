@@ -37,7 +37,7 @@ Always this card's own properties. A property is an object like
 | `Unsubscribe(name, callback)` | (nothing) | Pass the same function you subscribed. |
 
 `Subscribe` fires for every change: this card's own `Set`, another player, the GM's settings panels,
-an action's SetProperty. A card opened in two places stays in sync.
+an action's Property step. A card opened in two places stays in sync.
 
 The first `Get` calls are fast: the app loads all of a card's properties when it opens.
 
@@ -183,7 +183,7 @@ Anything else rejects with `CardAPI: "Panel.Command" is not available to cards`.
 
 ### Your own panel: register
 
-A card can offer commands to the rest of the game: to actions (the **RunClientCommand** step) and to other
+A card can offer commands to the rest of the game: to actions (the **ClientCommand** step) and to other
 cards.
 
 ```js

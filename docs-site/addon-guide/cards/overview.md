@@ -82,7 +82,7 @@ weapons, a note's text. Values are always **strings**, so convert numbers and pa
 
 - A card reads and writes its own properties with `CardAPI.Properties`, and hears about changes with
   `Properties.Subscribe`.
-- Actions read and change the same properties (**GetPropertyValue**, **SetProperty**), so a button can
+- Actions read and change the same properties (the **Property** step), so a button can
   hand the work to an action and the sheet updates itself.
 - Tokens show properties too: bars and labels in a token file are bound to the card's properties.
 

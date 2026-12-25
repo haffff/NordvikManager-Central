@@ -112,13 +112,8 @@ See [RunScript](./run-script.md).
 
 | Step | What it does | Arguments |
 |---|---|---|
-| **SetProperty** | Creates or updates one property; with `Protected`, a secret nothing can read back | `Of`, `ParentId`, `PropertyName`, `PropertyValue`, `Protected` |
-| **SetProperties** | Creates or updates several properties on one entity | `Of`, `ParentId`, `Properties` |
-| **GetPropertyValue** | Reads one property, or `DefaultValue` when it doesn't exist | `Of`, `ParentId`, `PropertyName`, `Output`, `DefaultValue` |
-| **DeleteProperty** | Deletes a property by entity and name. Does nothing if it doesn't exist. | `Of`, `ParentId`, `PropertyName` |
-| **AddPropertyListItem** | Adds a row to a list property | `Of`, `ParentId`, `PropertyName`, `Fields`, `Output` |
-| **UpdatePropertyListItem** | Changes fields of one row | `Of`, `ParentId`, `PropertyName`, `ItemId`, `Fields` |
-| **RemovePropertyListItem** | Removes one row | `Of`, `ParentId`, `PropertyName`, `ItemId` |
+| **Property** | `Set`s a property (made if missing; with `Protected`, a secret nothing can read back), `SetMany` at once, `Change`s a number, `Get`s one into a variable or `Delete`s one | `Operation`, `Of`, `ParentId`, `PropertyName`; Set: `PropertyValue`, `Protected`; SetMany: `Properties`; Change: `Amount`, `Min`, `Max`; Get, Change: `Output`, `DefaultValue` |
+| **PropertyList** | `Add`s a row to a list property, `Update`s fields of one or `Remove`s one | `Operation`, `Of`, `ParentId`, `PropertyName`; Add, Update: `Fields`; Update, Remove: `ItemId`; Add: `Output` |
 
 **`Of`** says whose property it is:
 
@@ -130,13 +125,32 @@ See [RunScript](./run-script.md).
 | `game` | the game (`ParentId` is not needed) |
 
 ```json
-{ "Type": "SetProperty", "Data": { "Of": "tokenCard", "ParentId": "%target.id%", "PropertyName": "blessed", "PropertyValue": "true" } }
+{ "Type": "Property", "Data": { "Operation": "Set", "Of": "tokenCard", "ParentId": "%target.id%", "PropertyName": "blessed", "PropertyValue": "true" } }
 ```
 
-**SetProperties** takes one `propertyName=value` per line, split at the first `=`:
+**Property → `Change`** adds `Amount` to a number (a negative one takes away): damage, healing, counters.
 
 ```json
-{ "Type": "SetProperties", "Data": {
+[
+  { "Type": "Property", "Data": { "Operation": "Change", "Of": "tokenCard", "ParentId": "%target.id%",
+      "PropertyName": "hp", "Amount": "-%damage%", "Min": "0" } },
+  { "Type": "Property", "Data": { "Operation": "Change", "Of": "tokenCard", "ParentId": "%target.id%",
+      "PropertyName": "hp", "Amount": "%healing%", "Max": "hp_max" } }
+]
+```
+
+- `Min` stops taking away and `Max` stops adding. Each is a number, or the name of another property of the
+  same owner (`hp_max`). A value already past the limit isn't pulled back: 15 of 10 HP minus 2 is 13.
+- `Output` gets the new value.
+- Changes of one property run one after another, so two actions that hit the same token at once both count.
+- A missing property is an error, unless `DefaultValue` gives the number to start from (`0` for a counter).
+  So is one that isn't a number, or is protected.
+
+**Property → `SetMany`** takes one `propertyName=value` per line, split at the first `=`:
+
+```json
+{ "Type": "Property", "Data": {
+    "Operation": "SetMany",
     "ParentId": "%newCardId%",
     "Properties": "item_name=%name%\nitem_rarity=%rarity%\nitem_description=%description%" } }
 ```
@@ -145,18 +159,18 @@ Lines are split **before** tokens are filled in, so a value may contain line bre
 
 ### Protected properties
 
-**SetProperty** with `Protected` = `true` stores a secret, such as an API token a settings view saves. After
-that, nothing reads it back: not players, cards, `%q:` tokens, *GetPropertyValue* or *RunScript*, and its
+**Property** `Set` with `Protected` = `true` stores a secret, such as an API token a settings view saves. After
+that, nothing reads it back: not players, cards, `%q:` tokens, *Property* `Get` or *RunScript*, and its
 value is never sent to anyone's browser. Only *SendRequest* and *DownloadResource* use it, as the bearer token
 (`BearerTokenPropertyName`) or in the request body (`IncludeProtectedPropertyNames`).
 
-A protected property stays protected: a later *SetProperty* on it (with or without `Protected`) changes the
+A protected property stays protected: a later `Set` on it (with or without `Protected`) changes the
 value and keeps it secret.
 
 ```json
 [
   { "Type": "RequirePermission", "Data": { "EntityId": "%gameId%", "Permission": "Edit", "StopIfDenied": true } },
-  { "Type": "SetProperty", "Data": { "ParentId": "%gameId%", "PropertyName": "myaddon_token", "PropertyValue": "%token%", "Protected": true } }
+  { "Type": "Property", "Data": { "Operation": "Set", "ParentId": "%gameId%", "PropertyName": "myaddon_token", "PropertyValue": "%token%", "Protected": true } }
 ]
 ```
 
@@ -347,8 +361,7 @@ Supported notation:
 | **AddToolbarButton** | Adds a button at the end of the main toolbar that runs an action, or with `MenuId` a dropdown menu | `Name`, `UiName`, `Action`, `OnlyTriggeringPlayer`, `GmOnly`, `MenuId`, `MenuName`, `ActionArgs` |
 | **AddMapTool** | Adds a tool to the Tools panel; clicking the map with it runs an action (see [Map tools](#map-tools)) | `Name`, `UiName`, `Action`, `Hint`, `Target`, `StayActive`, `OnlyTriggeringPlayer`, `GmOnly`, `ActionArgs` |
 | **Layout** | `Create`s a layout from a `Preset` (combat, exploration, roleplay) or, with `custom`, a `Spec`; `Apply` switches everyone to one now; `Default` makes one what players get on joining, or with a `PlayerId` that player's own (an empty `LayoutId` puts them back on the game's); `Delete` | `Operation`, `LayoutId`, `PlayerId` (Default); Create: `Name`, `Preset`, `Spec`, `BattleMapId`, `MakeDefault`, `Share`, `Output` |
-| **FireClientMediator** | Sends an event to the players' browsers | `EventName`, `Payload`, `Player` |
-| **RunClientCommand** | Runs a panel command in one player's browser | `Panel`, `Command`, `Player`, `Data` |
+| **ClientCommand** | For cards: `Run`s a panel command in one player's browser, `Reply`s to the card that started the action, or sends an `Event` to the players' browsers | `Operation`, `Data`; Run: `Panel`, `Command`, `Player`; Event: `EventName`, `Player` |
 
 **Layout `Spec`** (with `Preset` `custom`): the arrangement as JSON. Each part is a panel name, a group of
 tabs `{ "panels": ["map", "dice"], "size": 65 }`, or a split `{ "split": "columns" | "rows", "items": [ ... ], "size": 30 }`;
@@ -360,7 +373,15 @@ tabs `{ "panels": ["map", "dice"], "size": 65 }`, or a split `{ "split": "column
 { "split": "columns", "items": [ { "panels": ["map"], "size": 70 }, { "split": "rows", "items": ["chat", "dice"] } ] }
 ```
 
-**RunClientCommand → what it can run**:
+**ClientCommand → `Reply`** answers the card that ran the action. The card registers a panel with a `Reply`
+command and passes the panel's name to the action as `replyTo`; the step sends `Data` (JSON) there, to that
+player only. When no card asked (there is no `%replyTo%`), it does nothing.
+
+```json
+{ "Type": "ClientCommand", "Data": { "Operation": "Reply", "Data": "%result%" } }
+```
+
+**ClientCommand → what `Run` can run**:
 
 | Panel | Command | What it does | `Data` |
 |---|---|---|---|
@@ -492,7 +513,7 @@ Or, from a token's right-click menu, turn the token a quarter and hide it from t
 
 | Step | What it does | Arguments |
 |---|---|---|
-| **PlaySound** / **StopSound** | Plays or stops a soundboard sound for one player or everyone | `ResourceId`, `Player` |
+| **Sound** | `Play`s a soundboard sound, `Stop`s it, or `StopAll` stops every one, for one player or everyone | `Operation`, `ResourceId` (Play, Stop), `Player` |
 | **Playlist** | `Play`s (or resumes), `Pause`s or `Stop`s a music playlist for everyone, or moves a playing one to its `Next` or `Previous` track | `Operation`, `PlaylistId` |
 
 ## Turn order
@@ -590,7 +611,8 @@ written to the game's event log.
 ## Replaced steps
 
 These steps were folded into a step with an `Operation`. Actions that use them keep working: they run as
-the new step. The action editor shows them in their new form, and saving the action stores it so.
+the new step. The action editor shows them in their new form, and saving the action stores it so. A server
+older than a new step skips it: an addon that uses one should set `minAppVersion`.
 `game.step("ChangeMap", ...)` in a *RunScript* works too. Write the new form in new actions.
 
 | Old step | Now |
@@ -603,6 +625,11 @@ the new step. The action editor shows them in their new form, and saving the act
 | **GetTurnOrder** | **TurnOrder** with `Operation` `Get`; its `Output` is `Result` |
 | **PlayPlaylist** / **PausePlaylist** / **StopPlaylist** | **Playlist** with `Operation` `Play` / `Pause` / `Stop` |
 | **SetResource** / **UpdateResource** / **ReadResource** / **DeleteResource** | **Material** with `Operation` `Save` / `Update` / `Read` / `Delete` |
+| **SetProperty** / **SetProperties** / **GetPropertyValue** / **DeleteProperty** | **Property** with `Operation` `Set` / `SetMany` / `Get` / `Delete` |
+| **AddPropertyListItem** / **UpdatePropertyListItem** / **RemovePropertyListItem** | **PropertyList** with `Operation` `Add` / `Update` / `Remove` |
+| **PlaySound** / **StopSound** | **Sound** with `Operation` `Play` / `Stop` |
+| **RunClientCommand** | **ClientCommand** with `Operation` `Run` |
+| **FireClientMediator** | **ClientCommand** with `Operation` `Event`; its `Payload` is `Data` |
 
 ## Removed steps
 
@@ -616,7 +643,7 @@ event log (and as ✗ in the editor).
 | **Calculate** | *SetVariable* with `Type`, or *RunScript* |
 | **FilterCollection** | *Find* with its filters, or *RunScript* (`vars.list.filter(...)`) |
 | **Assign Variables** (`QueryData`) | One *SetVariable* per value, or *RunScript* returning an object |
-| **QueryProperties** | *GetPropertyValue*, or `%q:` tokens |
+| **QueryProperties** | *Property* `Get`, or `%q:` tokens |
 | **SendCommand** | The step for what you want to do |
 
 *If* and *ForEach* no longer take an action name (`ActionTrue`, `ActionFalse`, `Action`): put the steps in
