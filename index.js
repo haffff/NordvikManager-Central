@@ -75,6 +75,12 @@ app.get('/content', (_req, res) => {
   res.set('Cache-Control', 'no-cache');
   res.sendFile('static/content/index.html', { root: __dirname });
 });
+// The rules for shared content, and who runs this server (OPERATOR_NAME, OPERATOR_CONTACT).
+app.use('/terms-assets', express.static('static/terms'));
+app.get('/terms', (_req, res) => {
+  res.set('Cache-Control', 'no-cache');
+  res.sendFile('static/terms/index.html', { root: __dirname });
+});
 if (mountDocs(app, config.docsDir)) {
   logger.info(`Docs site served from ${config.docsDir}`);
 } else {
@@ -96,6 +102,9 @@ server.listen(config.port, () => {
   logger.info(`NordvikManager Central Server listening on port ${config.port} [${config.nodeEnv}]`);
   // Prunes used refresh tokens, old invites and expired game sessions, now and hourly.
   startCleanup();
+  if (config.content.uploads !== 'off' && !config.operator.contact) {
+    logger.warn('Shared content uploads are on, but OPERATOR_CONTACT is not set: /terms can\'t say where to complain about a file');
+  }
   // Says in the log whether mail can be sent, or what it misses.
   mailer.check();
   // Shared content needs image processing, which not every host can run.

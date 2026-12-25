@@ -12,6 +12,9 @@ const sharp = require('sharp');
 const db = require('../db/database');
 const userService = require('../services/userService');
 const { sweep } = require('../services/content/contentService');
+const http = require('node:http');
+const { checkLinks } = require('../services/content/links');
+const { createFileFetcher, parseAddress } = require('../services/content/remoteFile');
 const { createLocalStorage } = require('../services/content/localStorage');
 const { createContentRouter } = require('../routes/content');
 const { applyRequestLimits } = require('../middleware/requestLimits');
@@ -23,6 +26,10 @@ const { startApp, createUser } = require('./helpers/userApp');
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-content-'));
 const storage = createLocalStorage(folder);
 const servers = [];
+// Links lead to a server here, which plays someone's own: what it answers is in `remote`.
+const fetchFile = createFileFetcher({ transport: http, protocol: 'http:', isAllowed: () => true });
+const remote = { data: Buffer.alloc(0), status: 200, headers: {}, asked: 0 };
+let cave;
 let n = 0;
 let admin; let ann; let bob;
 
@@ -32,7 +39,7 @@ async function open(settings = {}) {
   applyRequestLimits(app, { apiRateLimit: 0 });
   app.use(cookieParser());
   app.use('/api/content', createContentRouter({
-    storage,
+    storage, fetchFile, readAddress: (text) => parseAddress(text, { protocol: 'http:' }),
     settings: { uploads: 'public', review: 'none', maxFileMb: 1, userMb: 100, totalMb: 1000, dailyUploads: 0, ...settings },
   }));
   app.use(errorHandler);
@@ -68,6 +75,10 @@ const set = (user, column, value) => db.prepare(`UPDATE users SET ${column} = ? 
 before(async () => {
   servers.push((await startApp()).server); // makes the tables
   admin = await createUser('admin', { isAdmin: true });
+  const elsewhere = http.createServer((_req, res) => { remote.asked++; res.writeHead(remote.status, { 'Content-Length': remote.data.length, ...remote.headers }).end(remote.data); }).listen(0);
+  servers.push(elsewhere);
+  await new Promise((resolve) => elsewhere.once('listening', resolve));
+  cave = `http://localhost:${elsewhere.address().port}/cave.png`;
 });
 beforeEach(async () => {
   db.prepare('DELETE FROM content_items').run();
@@ -298,4 +309,163 @@ test('the cleanup removes unfinished drafts and files without a row, and nothing
   db.prepare("UPDATE content_items SET created_at = datetime('now', '-25 hours') WHERE id = ?").run(draft.id);
   await sweep(storage, Date.now() + 2 * 3600000);
   assert.deepEqual(files().sort(), [`${kept.id}.png`, `${kept.id}.thumb.webp`, 'notes.txt'].sort());
+});
+
+// ── links ───────────────────────────────────────────────────────────────────
+
+const answer = (data, { status = 200, headers = {} } = {}) => Object.assign(remote, { data, status, headers, asked: 0 });
+const age = (id, sql) => db.prepare(`UPDATE content_items SET ${sql} WHERE id = ?`).run(id);
+const DAY_OLD = "link_checked_at = datetime('now', '-25 hours')";
+const stateOf = (id) => db.prepare('SELECT link_state FROM content_items WHERE id = ?').pluck().get(id);
+
+async function shareLink(app, user = ann) {
+  answer(await picture(), { headers: { ETag: `"${n}"` } });
+  const draft = await app.call(user, 'POST', '/link', { url: cave });
+  assert.equal(draft.status, 201, draft.body?.error);
+  return (await app.call(user, 'POST', `/${draft.body.id}/update`, DETAILS)).body;
+}
+
+test('a link is checked like an upload, and only its thumbnail is kept', async () => {
+  const app = await open();
+  const item = await shareLink(app);
+  assert.deepEqual([item.status, item.format, item.width, item.link.url, item.link.state], ['published', 'png', 60, cave, 'ok']);
+  assert.equal(item.sha256, require('node:crypto').createHash('sha256').update(remote.data).digest('hex'));
+  assert.deepEqual(files(), [`${item.id}.thumb.webp`]);
+  const { usedBytes, links } = (await app.call(ann, 'GET', '/options')).body;
+  assert.deepEqual([usedBytes, links], [fs.statSync(path.join(folder, files()[0])).size, 1]);
+  assert.equal((await app.call(bob, 'GET', `/${item.id}/thumbnail`)).status, 200);
+  const passed = await app.call(bob, 'GET', `/${item.id}/file`);
+  assert.deepEqual([passed.headers.get('content-type'), passed.data.equals(remote.data)], ['image/png', true]);
+
+  assert.equal((await app.call(ann, 'POST', '/link', { url: cave })).body.code, 'duplicate');
+  assert.equal((await app.upload(ann, remote.data)).body.code, 'duplicate');
+});
+
+test('links that are refused', async () => {
+  const app = await open({ userLinks: 1 });
+  const refused = async (url = cave) => { const r = await app.call(ann, 'POST', '/link', { url }); return [r.status, r.body.code]; };
+  assert.deepEqual(await refused('cave.png'), [400, 'bad_link']);
+  answer(Buffer.from('<html>'), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+  assert.deepEqual(await refused(), [400, 'bad_link']);
+  answer(Buffer.from('nothing'), { status: 404 });
+  assert.deepEqual(await refused(), [400, 'link_unreachable']);
+  answer(Buffer.alloc(1024 * 1024 + 1));
+  assert.deepEqual(await refused(), [413, 'too_big']);
+  answer(Buffer.from('<svg/>'));
+  assert.deepEqual(await refused(), [400, 'bad_image']);
+  const base = sharp({ create: { width: 9, height: 9, channels: 3, background: '#123' } });
+  answer(await base.clone().withExif({ IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '51/1 30/1 0/1' } }).jpeg().toBuffer());
+  const located = await app.call(ann, 'POST', '/link', { url: cave });
+  assert.match(located.body.error, /where it was taken/);
+  assert.equal((await app.upload(ann, remote.data)).status, 201, 'uploaded, that is removed');
+  answer(await base.clone().withExif({ IFD0: { Software: 'Paint' } }).png().toBuffer());
+  assert.deepEqual((await refused())[0], 201, 'other metadata is fine');
+  answer(await picture());
+  assert.deepEqual(await refused(), [409, 'links_full']);
+  const off = await open({ uploads: 'off' });
+  assert.equal((await off.call(ann, 'POST', '/link', { url: cave })).body.code, 'uploads_off');
+});
+
+test('the daily look: only headers while they fit, all of it when they do not', async () => {
+  const app = await open();
+  const { id } = await shareLink(app);
+  const file = remote.data;
+  remote.asked = 0;
+  assert.deepEqual(await checkLinks(fetchFile), { ok: 0, unreachable: 0, changed: 0 }, 'not due yet');
+  age(id, DAY_OLD);
+  assert.deepEqual(await checkLinks(fetchFile), { ok: 1, unreachable: 0, changed: 0 });
+  assert.equal(remote.asked, 1);
+  // Another file of the same size: found by the weekly comparison, when its host names another version.
+  const other = Buffer.from(file); other[other.length - 20] ^= 1;
+  answer(other, { headers: { ETag: '"other"' } });
+  age(id, DAY_OLD);
+  assert.equal((await checkLinks(fetchFile)).ok, 1);
+  age(id, `${DAY_OLD}, link_full_at = datetime('now', '-8 days')`);
+  assert.equal((await checkLinks(fetchFile)).changed, 1);
+  assert.equal((await app.call(bob, 'GET', '/')).body.total, 0);
+  assert.equal((await app.call(bob, 'GET', `/${id}`)).status, 404);
+  assert.equal((await app.call(ann, 'GET', '/?mine=true')).body.data[0].link.state, 'changed');
+  // The shared file is back: so is the item.
+  answer(file);
+  age(id, DAY_OLD);
+  assert.equal((await checkLinks(fetchFile)).ok, 1);
+  assert.equal((await app.call(bob, 'GET', '/')).body.total, 1);
+});
+
+test('a link that is gone is marked, and leaves the list after three days', async () => {
+  const app = await open();
+  const { id } = await shareLink(app);
+  const file = remote.data;
+  answer(Buffer.from('<html>not here, sorry'), { headers: { 'Content-Type': 'text/html' } }); // a page instead of an error
+  age(id, DAY_OLD);
+  assert.equal((await checkLinks(fetchFile)).unreachable, 1);
+  assert.equal((await app.call(bob, 'GET', '/')).body.data[0].link.state, 'unreachable');
+  age(id, `${DAY_OLD}, link_failed_at = datetime('now', '-4 days')`);
+  answer(Buffer.alloc(0), { status: 500 });
+  await checkLinks(fetchFile);
+  assert.equal((await app.call(bob, 'GET', '/')).body.total, 0);
+  assert.equal((await app.call(admin, 'GET', '/?status=all')).body.total, 1);
+  answer(file);
+  assert.equal((await app.call(ann, 'POST', `/${id}/relink`, {})).body.link.state, 'ok');
+  assert.equal((await app.call(bob, 'GET', '/')).body.total, 1);
+});
+
+test('a file swapped behind a link never comes through, and leaves the list', async () => {
+  const app = await open();
+  const { id } = await shareLink(app);
+  answer(await sharp({ create: { width: 200, height: 200, channels: 3, background: '#f00' } }).png().toBuffer());
+  const got = await app.call(bob, 'GET', `/${id}/file`);
+  assert.deepEqual([got.status, got.body.code], [410, 'link_changed']);
+  assert.equal(stateOf(id), 'changed');
+  assert.equal((await app.call(bob, 'GET', '/')).body.total, 0);
+});
+
+test('the owner takes the new file or another address; a new file is reviewed again', async () => {
+  const app = await open({ review: 'all' });
+  const { id, sha256 } = await shareLink(app);
+  await app.call(admin, 'POST', `/${id}/status`, { status: 'published' });
+  assert.equal((await app.call(bob, 'POST', `/${id}/relink`, {})).status, 403);
+  const moved = `${cave}?moved`;
+  const same = (await app.call(ann, 'POST', `/${id}/relink`, { url: moved })).body;
+  assert.deepEqual([same.status, same.link.url, same.sha256], ['published', moved, sha256]);
+  answer(await sharp({ create: { width: 30, height: 20, channels: 3, background: '#0f0' } }).png().toBuffer());
+  const replaced = (await app.call(ann, 'POST', `/${id}/relink`, {})).body;
+  assert.deepEqual([replaced.status, replaced.width, replaced.link.state], ['pending', 30, 'ok']);
+  assert.notEqual(replaced.sha256, sha256);
+  assert.equal((await sharp((await app.call(ann, 'GET', `/${id}/thumbnail`)).data).metadata()).width, 30);
+  await app.call(admin, 'POST', `/${id}/status`, { status: 'hidden' });
+  assert.equal((await app.call(ann, 'POST', `/${id}/relink`, {})).body.status, 'hidden');
+  const uploaded = (await app.share(ann)).body;
+  assert.equal((await app.call(ann, 'POST', `/${uploaded.id}/relink`, {})).status, 400);
+});
+
+test('a removed file is refused as an upload and as a link', async () => {
+  const app = await open();
+  const { id } = await shareLink(app);
+  await app.call(admin, 'DELETE', `/${id}?block=true`);
+  assert.equal((await app.call(bob, 'POST', '/link', { url: cave })).body.code, 'blocked');
+  assert.equal((await app.upload(bob, remote.data)).body.code, 'blocked');
+});
+
+// ── property packs ──────────────────────────────────────────────────────────
+
+test('a property pack is shared like an image, without a picture', async () => {
+  const { call, upload } = await open();
+  const pack = Buffer.from(JSON.stringify({ format: 'nordvik-property-pack', version: 1, template: 'dnd5e_character', entries: [{ name: 'Goblin', properties: { hp: '7' } }] }, null, 2));
+  const draft = (await upload(ann, pack)).body;
+  assert.deepEqual([draft.type, draft.format, draft.template, draft.entries, draft.width], ['property_pack', 'json', 'dnd5e_character', 1, null]);
+  assert.match((await call(ann, 'POST', `/${draft.id}/update`, DETAILS)).body.error, /stays a property pack/);
+  assert.equal((await call(ann, 'POST', `/${draft.id}/update`, { ...DETAILS, type: 'property_pack' })).body.status, 'published');
+  assert.equal((await call(bob, 'GET', '/?type=property_pack')).body.total, 1);
+  assert.equal((await call(bob, 'GET', `/${draft.id}/thumbnail`)).status, 404);
+  const file = await call(bob, 'GET', `/${draft.id}/file`);
+  assert.match(file.headers.get('content-type'), /^application\/json/);
+  assert.equal(require('node:crypto').createHash('sha256').update(file.data).digest('hex'), draft.sha256);
+  assert.equal(file.body.entries[0].properties.hp, '7');
+  const code = await upload(ann, Buffer.from('{"format":"nordvik-property-pack","version":1,"template":"x","entries":[],"mainResource":"y"}'));
+  assert.deepEqual([code.status, code.body.code], [400, 'bad_pack']);
+  const image = (await upload(ann)).body;
+  assert.match((await call(ann, 'POST', `/${image.id}/update`, { ...DETAILS, type: 'property_pack' })).body.error, /An image is/);
+  assert.equal((await call(ann, 'DELETE', `/${draft.id}`)).status, 200);
+  assert.deepEqual(files().filter((f) => f.startsWith(draft.id)), []);
 });

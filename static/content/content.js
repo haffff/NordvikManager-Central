@@ -1,6 +1,7 @@
 'use strict';
 
-// The shared content page (/content): browse images, upload them, and look after your own.
+// The shared content page (/content): browse images and property packs, share them, and look
+// after your own.
 //   #browse, #mine, #upload   the tabs
 //   #edit=<id>                an item's details (a draft's too)
 // No inline scripts or handlers (CSP): everything is wired up here.
@@ -11,7 +12,10 @@ const MAX_SIDE = 8192;
 // Up to this size a file goes up as it is; a bigger one is made into a WebP first.
 const SMALL_ENOUGH = 2 * MB;
 const SENDABLE = ['image/png', 'image/jpeg', 'image/webp'];
-const TYPE_NAMES = { map: 'Map', portrait: 'Portrait', token: 'Token' };
+const PACK = 'property_pack';
+const TYPE_NAMES = { map: 'Map', portrait: 'Portrait', token: 'Token', [PACK]: 'Property pack' };
+const isPack = (item) => item.type === PACK;
+const cardsText = (n) => `${n} ${n === 1 ? 'card' : 'cards'}`;
 const LICENCE_LINKS = {
   cc0: 'https://creativecommons.org/publicdomain/zero/1.0/',
   'cc-by-4.0': 'https://creativecommons.org/licenses/by/4.0/',
@@ -70,6 +74,15 @@ async function api(method, path, body) {
   } catch {
     return { status: 0, ok: false, body: null, error: OFFLINE };
   }
+}
+
+/** A picture of the item; a property pack has none, and shows how many cards it holds. */
+function thumbnailOf(item, className) {
+  if (isPack(item)) return el('span', { className: `${className} pack`, textContent: cardsText(item.entries) });
+  const img = el('img', { className, loading: 'lazy' });
+  setThumbnail(img, item);
+  img.alt = ''; // the title is next to it
+  return img;
 }
 
 /** A thumbnail. Its request can't refresh an expired sign-in by itself, so it gets a second try. */
@@ -143,12 +156,15 @@ let list = { mine: false, page: 1 };
 let listRequest = 0;
 
 function statusText(item) {
+  if (item.status === 'published' && item.link?.state === 'changed') return "Not in the list: the file behind the link isn't the one you shared any more. Put that one back, or use the new file.";
+  if (item.status === 'published' && item.link?.state === 'unreachable') return "The file behind the link can't be reached. After three days it leaves the list, until the file is back.";
   if (item.status === 'draft') return 'Not shared yet: its details are missing. Unfinished uploads are removed after a day.';
   if (item.status === 'pending') return 'Waiting for an administrator to look at it. Until then only you see it.';
   if (item.status === 'hidden') return `Hidden from others. ${item.statusReason ?? 'An administrator decided this.'}`;
   return '';
 }
 const STATUS_BADGES = { draft: 'Unfinished', pending: 'Waiting', hidden: 'Hidden' };
+const LINK_BADGES = { unreachable: 'Not reachable', changed: 'File changed' };
 
 async function loadList() {
   const mine = ++listRequest;
@@ -171,7 +187,7 @@ async function loadList() {
   const { data, page, total, pageSize } = res.body;
   if (!data.length && page > 1) { list.page = Math.max(1, Math.ceil(total / pageSize)); await loadList(); return; }
   $('list-note').className = 'hint';
-  $('list-note').textContent = total ? `${total} ${total === 1 ? 'image' : 'images'}` : emptyText(!!q || !!form.elements.type.value);
+  $('list-note').textContent = total ? `${total} ${total === 1 ? 'item' : 'items'}` : emptyText(!!q || !!form.elements.type.value);
   $('cards').replaceChildren(...data.map(card));
   const pages = Math.ceil(total / pageSize);
   $('pager').hidden = pages <= 1;
@@ -187,17 +203,18 @@ function emptyText(searching) {
 }
 
 function showSpace() {
-  $('space').hidden = !list.mine || !options.quotaBytes;
-  $('space').textContent = options.quotaBytes ? `You use ${size(options.usedBytes)} of your ${size(options.quotaBytes)}.` : '';
+  const parts = [
+    options.quotaBytes && `You use ${size(options.usedBytes)} of your ${size(options.quotaBytes)}.`,
+    options.links && (options.maxLinks ? `${options.links} of ${options.maxLinks} links.` : `${options.links} links.`),
+  ].filter(Boolean);
+  $('space').textContent = parts.join(' ');
+  $('space').hidden = !list.mine || !parts.length;
 }
 
 function card(item) {
-  const img = el('img', { className: 'card__image', loading: 'lazy' });
-  setThumbnail(img, item);
-  img.alt = ''; // the title is next to it
-  const badge = STATUS_BADGES[item.status];
+  const badge = STATUS_BADGES[item.status] ?? LINK_BADGES[item.link?.state];
   const open = el('button', { type: 'button', className: 'card__open' },
-    img,
+    thumbnailOf(item, 'card__image'),
     el('span', { className: 'card__text' },
       el('span', { className: 'card__title', textContent: item.title ?? 'Untitled' }),
       el('span', { className: 'card__meta', textContent: [TYPE_NAMES[item.type], item.author ?? item.owner.name].filter(Boolean).join(' · ') }),
@@ -225,7 +242,9 @@ const outside = (href, text) => el('a', { href, textContent: text, target: '_bla
 
 function openItem(item) {
   shown = item;
-  setThumbnail($('item-image'), item);
+  $('item-image').hidden = isPack(item);
+  if (isPack(item)) showEntries(item); else setThumbnail($('item-image'), item);
+  $('item-entries').hidden = !isPack(item);
   $('item-title').textContent = item.title;
   $('item-description').textContent = item.description ?? '';
   $('item-status').textContent = statusText(item);
@@ -246,13 +265,19 @@ function openItem(item) {
     ['Author', item.author],
     ['Licence', LICENCE_LINKS[item.licence] ? outside(LICENCE_LINKS[item.licence], licenceName(item.licence)) : licenceName(item.licence)],
     ['Source', item.sourceUrl ? outside(item.sourceUrl, new URL(item.sourceUrl).hostname) : null],
-    ['Size', `${item.width} × ${item.height}, ${item.format.toUpperCase()}, ${size(item.size)}`],
+    ['For template', item.template],
+    ['Size', isPack(item) ? `${cardsText(item.entries)}, ${size(item.size)}` : `${item.width} × ${item.height}, ${item.format.toUpperCase()}, ${size(item.size)}`],
+    ['File on', item.link ? new URL(item.link.url).hostname : null],
     ['Shared by', item.owner.name],
   ].filter(([, value]) => value);
   $('item-facts').replaceChildren(...facts.flatMap(([name, value]) => [el('dt', { textContent: name }), el('dd', {}, value)]));
   // Only its owner and administrators get an item's status, and only they may change it.
   $('item-edit').hidden = $('item-delete').hidden = !item.status;
   $('item-delete').disabled = false;
+  $('item-relink').hidden = !item.status || !item.link || !options.mayUpload;
+  $('item-relink').disabled = false;
+  $('item-relink').textContent = item.link?.state === 'changed' ? 'Use the new file' : 'Check the link';
+  $('item-open').textContent = isPack(item) ? 'Open the file' : 'Full size';
   $('item-report').hidden = !!item.status;
   $('item-open').href = `/api/content/${item.id}/file`;
   $('item-dialog').showModal();
@@ -264,6 +289,33 @@ $('item-close').addEventListener('click', () => $('item-dialog').close());
 // A click next to the dialog closes it.
 $('item-dialog').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 $('item-edit').addEventListener('click', () => { location.hash = `#edit=${shown.id}`; });
+
+/** A pack's cards by name, each opening to its values. */
+async function showEntries(item) {
+  $('item-entries').replaceChildren(el('p', { className: 'hint', textContent: 'Loading…' }));
+  const res = await api('GET', `/${item.id}/file`);
+  if (shown !== item) return;
+  $('item-entries').replaceChildren(...(res.ok
+    ? res.body.entries.map((entry) => el('details', {},
+      el('summary', { textContent: entry.name }),
+      el('dl', { className: 'facts' }, ...Object.entries(entry.properties)
+        .flatMap(([name, value]) => [el('dt', { textContent: name }), el('dd', { textContent: value })]))))
+    : [el('p', { className: 'msg err', textContent: res.error })]));
+}
+
+$('item-relink').addEventListener('click', async () => {
+  const item = shown;
+  $('item-relink').disabled = true;
+  say($('item-msg'), 'Fetching the file…', 'ok');
+  const res = await api('POST', `/${item.id}/relink`, {});
+  $('item-relink').disabled = false;
+  if (shown !== item) return;
+  if (!res.ok) { say($('item-msg'), res.error); return; }
+  const changed = res.body.sha256 !== item.sha256;
+  const text = !changed ? 'The file is there, and the one you shared.'
+    : res.body.status === 'pending' ? 'The new file is taken. Others see it once an administrator has looked at it.' : 'The new file is taken.';
+  go('#mine', text);
+});
 
 $('item-delete').addEventListener('click', async () => {
   const error = await removeItem(shown, $('item-delete'));
@@ -367,7 +419,7 @@ async function preparePicture(file, maxBytes) {
 const form = $('item-form');
 const formMsg = form.querySelector('.msg');
 let editing = null;  // the item whose details are open: an existing one, or the draft just uploaded
-let picture = null;  // preparePicture's result, not uploaded yet
+let picture = null;  // preparePicture's or readPack's result, not uploaded yet
 let picking = 0;
 let previewUrl = null;
 let sending = false;
@@ -389,10 +441,14 @@ function openForm(item) {
   form.reset();
   setPreview(null);
   say(formMsg, '');
-  $('file-note').textContent = `PNG, JPEG or WebP. Bigger pictures are shrunk to at most ${MAX_SIDE} pixels a side.`;
-  $('drop-label').textContent = 'Choose an image, or drop it here';
+  $('file-note').textContent = `PNG, JPEG or WebP; bigger pictures are shrunk to at most ${MAX_SIDE} pixels a side. Or a property pack (.json) made in the app.`;
+  $('drop-label').textContent = CHOOSE;
+  $('link-field').hidden = !!item && !item.link;
+  $('link-label').textContent = item ? 'Link to the picture' : 'Or a link to a picture elsewhere';
+  form.elements.link.value = item?.link?.url ?? '';
+  setPackMode(!!item && isPack(item));
   const draft = item?.status === 'draft';
-  $('form-title').textContent = !item ? 'Share an image' : draft ? 'Finish sharing' : 'Edit the details';
+  $('form-title').textContent = !item ? 'Share a file' : draft ? 'Finish sharing' : 'Edit the details';
   $('save').textContent = !item || draft ? 'Share' : 'Save';
   $('drop').hidden = !!item;
   $('cancel').hidden = !item;
@@ -401,13 +457,22 @@ function openForm(item) {
   $('no-upload').textContent = options.reason ?? '';
   form.hidden = !item && !options.mayUpload;
   if (item) {
-    setThumbnail($('preview'), item);
-    $('preview').hidden = false;
+    if (!isPack(item)) {
+      setThumbnail($('preview'), item);
+      $('preview').hidden = false;
+    }
     for (const name of ['title', 'licence', 'author', 'sourceUrl', 'description']) form.elements[name].value = item[name] ?? '';
     form.elements.type.value = item.type ?? 'map';
     form.elements.tags.value = item.tags.join(', ');
   }
   showLicence();
+}
+
+/** A pack is only ever a pack, and a picture never one. */
+function setPackMode(on) {
+  const { type } = form.elements;
+  for (const option of type.options) option.hidden = option.disabled = (option.value === PACK) !== on;
+  if ((type.value === PACK) !== on) type.value = on ? PACK : 'map';
 }
 
 async function openEdit(id) {
@@ -426,6 +491,26 @@ function showLicence() {
   $('author-label').textContent = options.licences.find((l) => l.key === key)?.needsAuthor ? 'Author (required by this licence)' : 'Author (optional)';
 }
 form.elements.licence.addEventListener('change', showLicence);
+// A link takes the place of a chosen file.
+form.elements.link.addEventListener('input', () => {
+  if (editing || !form.elements.link.value) return;
+  picking++;
+  picture = null;
+  setPreview(null);
+  setPackMode(false);
+  $('drop-label').textContent = CHOOSE;
+  $('file-note').textContent = '';
+});
+
+const CHOOSE = 'Choose a file, or drop it here';
+
+/** A property pack's file; the server checks it closely. */
+async function readPack(file) {
+  let pack = null;
+  try { pack = JSON.parse(await file.text()); } catch { /* said below */ }
+  if (pack?.format !== 'nordvik-property-pack' || !Array.isArray(pack.entries)) throw new PictureError("This file isn't a property pack. Make one in the app: right-click a folder of cards.");
+  return { blob: new Blob([file], { type: 'application/octet-stream' }), pack };
+}
 
 async function pick(file) {
   if (!file || sending) return;
@@ -434,18 +519,21 @@ async function pick(file) {
   setPreview(null);
   say(formMsg, '');
   $('drop-label').textContent = file.name;
-  $('file-note').textContent = 'Preparing the picture…';
+  $('file-note').textContent = 'Preparing it…';
+  form.elements.link.value = '';
+  const json = /\.json$/i.test(file.name) || file.type === 'application/json';
   try {
-    const result = await preparePicture(file, options.maxFileBytes);
+    const result = json ? await readPack(file) : await preparePicture(file, options.maxFileBytes);
     if (turn !== picking) return; // another file was chosen meanwhile
     picture = result;
-    setPreview(result.blob);
-    $('file-note').textContent = `${result.width} × ${result.height}, ${size(result.blob.size)}${result.shrunk ? ` (was ${size(file.size)})` : ''}. Click to choose another one.`;
+    setPackMode(json);
+    if (!json) setPreview(result.blob);
+    $('file-note').textContent = json ? `${cardsText(result.pack.entries.length)} for the template “${result.pack.template}”, ${size(file.size)}. Click to choose another one.` : `${result.width} × ${result.height}, ${size(result.blob.size)}${result.shrunk ? ` (was ${size(file.size)})` : ''}. Click to choose another one.`;
     const { title } = form.elements;
-    if (!title.value) title.value = file.name.replace(/\.[^.]*$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 100);
+    if (!title.value) title.value = file.name.replace(/(\.pack)?\.[^.]*$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 100);
   } catch (error) {
     if (turn !== picking) return;
-    $('drop-label').textContent = 'Choose an image, or drop it here';
+    $('drop-label').textContent = CHOOSE;
     $('file-note').textContent = '';
     say(formMsg, error instanceof PictureError ? error.message : 'This picture could not be prepared. Try another one.');
   }
@@ -481,14 +569,16 @@ function sendPicture(blob) {
 
 /** What's wrong with the form, or null: said before a big file is sent for nothing. */
 function formProblem(details) {
-  if (!editing && !picture) return 'Choose an image first.';
+  const link = form.elements.link.value.trim();
+  if (!editing && !picture && !link) return 'Choose a file, or give a link to one.';
+  if ((editing?.link || (!editing && !picture)) && !/^https:\/\/\S+$/i.test(link)) return 'The link must be an https:// address.';
   if (!details.title) return 'Give it a title.';
   if (!details.licence) return 'Choose a licence.';
   if (!details.author && options.licences.find((l) => l.key === details.licence)?.needsAuthor) return 'This licence asks to name the author: fill in who made it.';
   if (details.sourceUrl && !/^https:\/\/\S+$/i.test(details.sourceUrl)) return 'The source link must be an https:// address.';
   if (details.tags.length > 10) return 'At most 10 tags.';
   if (details.tags.some((t) => t.length > 30)) return 'A tag can be at most 30 characters.';
-  if ((!editing || editing.status === 'draft') && !details.mayShare) return 'Confirm that you may share this image.';
+  if ((!editing || editing.status === 'draft') && !details.mayShare) return 'Confirm that you may share this.';
   return null;
 }
 
@@ -518,12 +608,22 @@ form.addEventListener('submit', async (e) => {
       if (!await loadOptions()) return; // also renews the sign-in, which the upload itself can't
       $('progress').value = 0;
       $('progress').hidden = false;
-      const sent = await sendPicture(picture.blob);
+      if (!picture) say(formMsg, 'Fetching the file from its address…', 'ok');
+      const sent = picture ? await sendPicture(picture.blob) : await api('POST', '/link', { url: text('link') });
       $('progress').hidden = true;
+      say(formMsg, '');
       if (!sent.ok) { say(formMsg, sent.error); return; }
       // Uploaded: if its details are refused now, trying again sends only them.
       editing = sent.body;
       $('drop').hidden = true;
+      $('link-field').hidden = !editing.link;
+      form.elements.link.value = editing.link?.url ?? '';
+    } else if (editing.link && text('link') !== editing.link.url) {
+      say(formMsg, 'Fetching the file from its new address…', 'ok');
+      const moved = await api('POST', `/${editing.id}/relink`, { url: text('link') });
+      say(formMsg, '');
+      if (!moved.ok) { say(formMsg, moved.error); return; }
+      editing = moved.body;
     }
     const saved = await api('POST', `/${editing.id}/update`, details);
     if (!saved.ok) { say(formMsg, saved.error); return; }

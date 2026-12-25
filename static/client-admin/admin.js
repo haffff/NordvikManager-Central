@@ -565,7 +565,7 @@ async function deleteInvite(key) {
 }
 
 // ── Shared content ────────────────────────────────────────────────────────────
-// Images people share (/content): reported ones, ones waiting for approval, and the rest.
+// Images and property packs people share (/content): reported ones, ones waiting for approval, and the rest.
 
 let contentUploads = 'off'; // CONTENT_UPLOADS
 let contentOptions = null;
@@ -631,17 +631,18 @@ function renderContent(items) {
   $('content-list').innerHTML = items.map((item) => `
     <li data-id="${escHtml(item.id)}">
       <a class="content-thumb" href="/api/content/${escHtml(item.id)}/file" target="_blank" rel="noopener" title="Open full size">
-        <img src="/api/content/${escHtml(item.id)}/thumbnail" alt="${escHtml(item.title ?? 'Untitled')}" loading="lazy" />
+        ${item.type === 'property_pack' ? `Property pack: open the file (${item.entries} cards)` : `<img src="/api/content/${escHtml(item.id)}/thumbnail" alt="${escHtml(item.title ?? 'Untitled')}" loading="lazy" />`}
       </a>
       <div class="content-info">
         <div><strong>${escHtml(item.title ?? 'Untitled')}</strong> ${STATUS_BADGE[item.status] ?? ''}</div>
         <div class="game-meta">
-          ${escHtml([item.type, `${item.width} × ${item.height}`, item.licence && nameOf('licences', item.licence), item.author && `by ${item.author}`].filter(Boolean).join(' · '))}
+          ${escHtml([item.type === 'property_pack' ? `property pack for ${item.template}` : item.type, item.width && `${item.width} × ${item.height}`, item.licence && nameOf('licences', item.licence), item.author && `by ${item.author}`].filter(Boolean).join(' · '))}
         </div>
         <div class="game-meta">
           Uploaded by <button class="link-btn owner-btn" title="Show this account">${escHtml(item.owner.userName)}</button>, ${fmtUtc(item.createdAt)}
           ${item.sourceUrl ? `· <a href="${escHtml(item.sourceUrl)}" target="_blank" rel="noopener noreferrer nofollow">Source</a>` : ''}
         </div>
+        ${item.link ? `<div class="game-meta">The file stays at ${escHtml(item.link.url)} (${escHtml({ ok: 'there', unreachable: 'not reachable', changed: 'changed since it was shared' }[item.link.state] ?? item.link.state)}, looked at ${fmtUtc(item.link.checkedAt)})</div>` : ''}
         ${item.description ? `<div style="white-space:pre-wrap">${escHtml(item.description)}</div>` : ''}
         ${item.tags.length ? `<div class="game-meta">Tags: ${escHtml(item.tags.join(', '))}</div>` : ''}
         ${item.statusReason ? `<div class="game-meta">Hidden because: ${escHtml(item.statusReason)}</div>` : ''}

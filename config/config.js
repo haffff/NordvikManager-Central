@@ -138,7 +138,13 @@ const config = Object.freeze({
   confirmMailsDailyLimit: parseInt(process.env.CONFIRM_MAILS_DAILY_LIMIT ?? '200', 10) || 0,
   publicUrl: (process.env.PUBLIC_URL || '').replace(/\/+$/, '') || null,
 
-  // Shared content (routes/content.js, services/content/): images users offer to other GMs.
+  // Who runs this server and how to reach them (an email or https address), shown to anyone on /terms.
+  operator: Object.freeze({
+    name: process.env.OPERATOR_NAME?.trim() || null,
+    contact: process.env.OPERATOR_CONTACT?.trim() || null,
+  }),
+
+  // Shared content (routes/content.js, services/content/): images and property packs users offer to other GMs.
   content: Object.freeze({
     // Who may upload: nobody, accounts an admin allowed, or every trusted account.
     uploads: contentUploads,
@@ -149,6 +155,8 @@ const config = Object.freeze({
     maxFileMb: amount('CONTENT_MAX_FILE_MB', 25) || 25,
     userMb: amount('CONTENT_USER_MB', 100),
     totalMb: amount('CONTENT_TOTAL_MB', 5000),
+    // Links to files elsewhere, per account.
+    userLinks: amount('CONTENT_USER_LINKS', 200),
     dailyUploads: amount('CONTENT_DAILY_UPLOADS', 30),
     // An item is hidden until an admin decides once this many people reported it; 0 = never.
     autoHide: amount('CONTENT_AUTO_HIDE_REPORTS', 3),

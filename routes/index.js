@@ -43,7 +43,7 @@ function mountRoutes(app) {
     // Who may upload shared content: "off", "permitted" or "public" (no field: a Central without it).
     const contentUploads = config.content.uploads;
 
-    res.json({ isInvitationRequired, stunServers, minBackendVersion, publicGamesAllowed, signupChallenge, passwordRecovery, contentUploads });
+    res.json({ isInvitationRequired, stunServers, minBackendVersion, publicGamesAllowed, signupChallenge, passwordRecovery, contentUploads, operator: config.operator });
   });
 
   // Full ICE config incl. short-lived TURN credentials. Authenticated, unlike /api/meta,

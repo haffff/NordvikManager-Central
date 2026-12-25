@@ -11,7 +11,7 @@ const path = require('path');
 //   removePartial(key) removes such a leftover
 // Keys are made by contentService, never from what a user typed.
 
-const KEY = /^[0-9a-f-]{36}(\.thumb)?\.(png|jpeg|webp)$/;
+const KEY = /^[0-9a-f-]{36}(\.thumb)?\.(png|jpeg|webp|json)$/;
 
 function createLocalStorage(folder) {
   const fileOf = (key) => {

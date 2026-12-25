@@ -1,6 +1,6 @@
 'use strict';
 
-const { cleanImage, ImageFileError } = require('./imageFile');
+const { cleanImage, hasLocation, ImageFileError } = require('./imageFile');
 
 // An uploaded image made ready to store: checked, without metadata, and with its thumbnail.
 // Making the thumbnail reads the whole picture, so a damaged file fails here. It is read in
@@ -35,12 +35,19 @@ function inTurn(work) {
   return result;
 }
 
-/** { type, data, thumbnail, width, height }. Throws ImageFileError when it can't be shared. */
-function prepareImage(upload) {
+/**
+ * { type, data, thumbnail, width, height }. Throws ImageFileError when it can't be shared.
+ * linked: the file stays where it is, so its bytes can't be changed: it's refused when it
+ * says where it was taken, instead of cleaned.
+ */
+function prepareImage(upload, { linked = false } = {}) {
   const { type, data } = cleanImage(upload);
   return inTurn(async () => {
     const sharp = loadSharp();
     try {
+      if (linked && hasLocation(await sharp(upload, { limitInputPixels: false }).metadata())) {
+        throw new ImageFileError('This picture says where it was taken (GPS), and a link shares the file as it is. Remove that from the file, or upload it here instead: then it is removed for you.');
+      }
       const info = await sharp(data, { limitInputPixels: false }).metadata();
       if (info.width * info.height > MAX_PIXELS) {
         throw new ImageFileError(`The image is ${info.width} x ${info.height}: at most ${MAX_PIXELS / 1e6} megapixels can be shared.`);
@@ -51,7 +58,7 @@ function prepareImage(upload) {
         .webp({ quality: 80 })
         .toBuffer();
       const { width, height } = info.autoOrient ?? info;
-      return { type, data, thumbnail, width, height };
+      return { type, data: linked ? upload : data, thumbnail, width, height };
     } catch (error) {
       if (error instanceof ImageFileError) throw error;
       throw new ImageFileError('The image could not be read. It may be damaged.');

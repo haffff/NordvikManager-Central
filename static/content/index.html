@@ -42,7 +42,7 @@
     <section id="view-content" hidden>
       <div>
         <h1>Shared content</h1>
-        <p class="sub">Maps, portraits and tokens that people here share for your games.</p>
+        <p class="sub">Maps, portraits, tokens and property packs that people here share for your games.</p>
       </div>
 
       <nav class="tabs" aria-label="Shared content">
@@ -64,6 +64,7 @@
               <option value="map">Maps</option>
               <option value="portrait">Portraits</option>
               <option value="token">Tokens</option>
+              <option value="property_pack">Property packs</option>
             </select>
           </label>
           <button class="btn" type="submit">Search</button>
@@ -81,14 +82,18 @@
       <section id="tab-form" hidden>
         <p class="notice" id="no-upload" hidden></p>
         <form class="panel form" id="item-form" novalidate>
-          <h2 id="form-title">Share an image</h2>
+          <h2 id="form-title">Share a file</h2>
 
           <div class="picked">
             <img id="preview" alt="Preview of the image" hidden />
             <label class="drop" id="drop">
-              <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/avif" />
-              <strong id="drop-label">Choose an image, or drop it here</strong>
+              <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/avif,.json,application/json" />
+              <strong id="drop-label"></strong>
               <span class="hint" id="file-note"></span>
+            </label>
+            <label id="link-field"><span id="link-label"></span>
+              <input name="link" type="url" maxlength="1000" autocomplete="off" placeholder="https://" />
+              <span class="hint">A Dropbox share link or a direct address on your own server. The file stays there and must not change: this server looks daily. Whoever adds it to a game downloads it from there.</span>
             </label>
           </div>
 
@@ -101,6 +106,7 @@
                 <option value="map">Map</option>
                 <option value="portrait">Portrait</option>
                 <option value="token">Token</option>
+                <option value="property_pack">Property pack</option>
               </select>
             </label>
             <label>Tags
@@ -115,7 +121,7 @@
           <div class="pair">
             <label><span id="author-label">Author</span>
               <input name="author" type="text" maxlength="100" autocomplete="off" />
-              <span class="hint">Who made it. Shown with the image.</span>
+              <span class="hint">Who made it. Shown with it.</span>
             </label>
             <label>Source link (optional)
               <input name="sourceUrl" type="url" maxlength="500" autocomplete="off" placeholder="https://" />
@@ -127,7 +133,7 @@
           </label>
           <label class="check" id="may-share">
             <input name="mayShare" type="checkbox" />
-            <span>I made this image, or its licence allows me to share it here.</span>
+            <span>I made this, or its licence allows me to share it here, and I accept the <a href="/terms" target="_blank">terms</a>.</span>
           </label>
 
           <progress id="progress" max="1" value="0" aria-label="Upload" hidden></progress>
@@ -141,15 +147,18 @@
     </section>
   </main>
 
+  <footer class="wrap foot-note"><a href="/terms">Terms and contact</a> · <a href="/user-guide/shared-content">How sharing works</a></footer>
+
   <dialog class="dialog item" id="item-dialog" aria-labelledby="item-title">
     <img class="item__image" id="item-image" alt="" />
     <h2 id="item-title"></h2>
     <p class="notice" id="item-status" hidden></p>
     <p class="item__description" id="item-description"></p>
     <ul class="tags" id="item-tags" aria-label="Tags"></ul>
+    <div class="entries" id="item-entries" hidden></div>
     <dl class="facts" id="item-facts"></dl>
     <form class="form report" id="report-form" novalidate hidden>
-      <h3>Report this image</h3>
+      <h3>Report this</h3>
       <label>What's wrong with it?
         <select name="reason"></select>
       </label>
@@ -165,6 +174,7 @@
     <div class="dialog__actions">
       <button class="btn btn--ghost" type="button" id="item-report">Report</button>
       <button class="btn btn--danger" type="button" id="item-delete">Delete</button>
+      <button class="btn" type="button" id="item-relink"></button>
       <button class="btn" type="button" id="item-edit">Edit</button>
       <a class="btn" id="item-open" target="_blank" rel="noopener">Full size</a>
       <button class="btn btn--ghost" type="button" id="item-close">Close</button>

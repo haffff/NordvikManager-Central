@@ -38,23 +38,32 @@ function cleanPng(data) {
   }
 }
 
-/** The rotation (1 to 8) in a JPEG's EXIF segment, 1 when it has none. */
-function exifOrientation(segment) {
-  if (segment.toString('latin1', 0, 6) !== 'Exif\0\0') return 1;
-  const tiff = segment.subarray(6);
-  if (tiff.length < 8) return 1;
+const EXIF_ROTATION = 0x0112;
+const EXIF_GPS = 0x8825;
+
+/** A number in EXIF data's first directory, or null when it isn't there. */
+function exifValue(exif, tag) {
+  const tiff = exif.toString('latin1', 0, 6) === 'Exif\0\0' ? exif.subarray(6) : exif;
+  if (tiff.length < 8) return null;
   const little = tiff.toString('latin1', 0, 2) === 'II';
   const u16 = (at) => (at + 2 <= tiff.length ? (little ? tiff.readUInt16LE(at) : tiff.readUInt16BE(at)) : 0);
   const ifd = little ? tiff.readUInt32LE(4) : tiff.readUInt32BE(4);
   for (let i = 0, count = u16(ifd); i < count && ifd + 2 + i * 12 + 12 <= tiff.length; i++) {
     const entry = ifd + 2 + i * 12;
-    if (u16(entry) === 0x0112) {
-      const value = u16(entry + 8);
-      return value >= 1 && value <= 8 ? value : 1;
-    }
+    if (u16(entry) === tag) return u16(entry + 8);
   }
-  return 1;
+  return null;
 }
+
+/** The rotation (1 to 8) in a JPEG's EXIF segment, 1 when it has none. */
+function exifOrientation(segment) {
+  if (segment.toString('latin1', 0, 6) !== 'Exif\0\0') return 1;
+  const value = exifValue(segment, EXIF_ROTATION);
+  return value >= 1 && value <= 8 ? value : 1;
+}
+
+/** Whether a picture's metadata (sharp's exif and xmp) says where it was taken. */
+const hasLocation = ({ exif, xmp }) => (!!exif && exifValue(exif, EXIF_GPS) !== null) || (!!xmp && xmp.includes('GPSLatitude'));
 
 // An EXIF segment with nothing but the rotation.
 const orientationSegment = (value) => Buffer.from([
@@ -153,4 +162,4 @@ function cleanImage(data) {
   return { type, data: CLEAN[type](data) };
 }
 
-module.exports = { imageType, cleanImage, ImageFileError };
+module.exports = { imageType, cleanImage, hasLocation, ImageFileError };

@@ -96,10 +96,23 @@ CREATE TABLE IF NOT EXISTS content_items (
     source_url     TEXT,
     format         TEXT NOT NULL,
     size           INTEGER NOT NULL,
-    thumbnail_size INTEGER NOT NULL,
-    width          INTEGER NOT NULL,
-    height         INTEGER NOT NULL,
+    -- 0 for a property pack, which has no picture (nor a width and height).
+    thumbnail_size INTEGER NOT NULL DEFAULT 0,
+    width          INTEGER,
+    height         INTEGER,
     sha256         TEXT NOT NULL,
+    -- A property pack: the key of the template it is for, and how many cards it has.
+    template_key   TEXT,
+    entry_count    INTEGER,
+    -- A file that stays elsewhere (links.js): its address, whether it was there and the same
+    -- when last looked at, when that was, when its bytes were last compared, since when it
+    -- can't be reached, and what its host calls this version of it.
+    external_url   TEXT,
+    link_state     TEXT CHECK (link_state IN ('ok', 'unreachable', 'changed')),
+    link_checked_at TEXT,
+    link_full_at   TEXT,
+    link_failed_at TEXT,
+    link_tag       TEXT,
     created_at     TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at     TEXT NOT NULL DEFAULT (datetime('now')),
     UNIQUE (owner_id, sha256)

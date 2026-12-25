@@ -5,11 +5,12 @@ const db = require('../../db/database');
 const { mayHost } = require('../hosting');
 const userService = require('../userService');
 
-// Shared content (images): who may see and upload it, its rows, and its files in a storage
-// (localStorage.js). A file is stored before its row and removed after it, so a failure in
+// Shared content (images, property packs): who may see and upload it, its rows, and its files
+// in a storage (localStorage.js), or elsewhere behind a link (links.js). A file is stored before its row and removed after it, so a failure in
 // between leaves only a file, which sweep() removes.
 
-const TYPES = ['map', 'portrait', 'token'];
+const PACK = 'property_pack';
+const TYPES = ['map', 'portrait', 'token', PACK];
 const LICENCES = [
   { key: 'cc0', name: 'CC0 (public domain)', needsAuthor: false },
   { key: 'cc-by-4.0', name: 'CC BY 4.0', needsAuthor: true },
@@ -27,6 +28,8 @@ const PAGE_SIZE = 24;
 const MB = 1024 * 1024;
 const HOUR_MS = 3600000;
 const DRAFT_HOURS = 24;
+// A link whose file can't be reached stays listed this long.
+const LINK_GRACE_DAYS = 3;
 
 /** A refusal for the client: status, message, and a short code for the pages. */
 class ContentError extends Error {
@@ -68,6 +71,7 @@ const findRow = (id) => db.prepare(`SELECT c.*, COALESCE(u.nickname, u.username)
 const tagsOf = (id) => db.prepare('SELECT tag FROM content_tags WHERE item_id = ? ORDER BY tag').all(id).map((r) => r.tag);
 
 const isOwn = (item, user) => item.owner_id === user.id;
+const isPack = (item) => item.format === 'json';
 const canManage = (item, user) => isOwn(item, user) || user.is_admin === 1;
 
 /** The item as clients get it; its state only for its owner and admins. */
@@ -86,16 +90,23 @@ function toDto(item, user) {
     width: item.width,
     height: item.height,
     sha256: item.sha256,
+    ...(isPack(item) ? { template: item.template_key, entries: item.entry_count } : {}),
+    ...(item.external_url ? { link: { url: item.external_url, state: item.link_state, checkedAt: item.link_checked_at } } : {}),
     owner: { id: item.owner_id, name: item.owner_name, userName: item.owner_username },
     createdAt: item.created_at,
     ...(canManage(item, user) ? { status: item.status, statusReason: item.status_reason } : {}),
   };
 }
 
-/** An item this user may see: a published one, or their own; admins see all. 404 otherwise. */
+// A link's file is there, or was until a few days ago, and is the one that was shared.
+const LINK_WORKS = `(c.external_url IS NULL OR c.link_state = 'ok'
+  OR (c.link_state = 'unreachable' AND c.link_failed_at > datetime('now', '-${LINK_GRACE_DAYS} days')))`;
+const isListed = (id) => !!db.prepare(`SELECT 1 FROM content_items c WHERE c.id = ? AND c.status = 'published' AND ${LINK_WORKS}`).get(id);
+
+/** An item this user may see: a listed one, or their own; admins see all. 404 otherwise. */
 function getVisible(id, user) {
   const item = findRow(id);
-  if (!item || (item.status !== 'published' && !canManage(item, user))) {
+  if (!item || (!canManage(item, user) && !isListed(id))) {
     throw new ContentError(404, "There is no such content, or it isn't shared any more.");
   }
   return item;
@@ -122,6 +133,7 @@ function list(user, { type, q, tag, mine = false, status, reported = false, page
   if (mine) add('c.owner_id = ?', user.id);
   if (reported) add('EXISTS (SELECT 1 FROM content_reports r WHERE r.item_id = c.id AND r.closed_at IS NULL)');
   else if (status !== 'all' && (status || !mine)) add('c.status = ?', status || 'published');
+  if (!mine && !reported && (!status || status === 'published')) add(LINK_WORKS);
   if (type) add('c.type = ?', type);
   if (tag) add('EXISTS (SELECT 1 FROM content_tags t WHERE t.item_id = c.id AND t.tag = ?)', tag.toLowerCase());
   for (const word of (q || '').split(/\s+/).filter(Boolean)) {
@@ -176,8 +188,15 @@ function waiting() {
 
 // ── space ───────────────────────────────────────────────────────────────────
 
-const usedBy = (userId) => db.prepare('SELECT COALESCE(SUM(size + thumbnail_size), 0) AS n FROM content_items WHERE owner_id = ?').get(userId).n;
-const usedInAll = () => db.prepare('SELECT COALESCE(SUM(size + thumbnail_size), 0) AS n FROM content_items').get().n;
+// Behind a link, only the thumbnail is here.
+const SPACE = 'COALESCE(SUM(thumbnail_size + CASE WHEN external_url IS NULL THEN size ELSE 0 END), 0) AS n';
+const usedBy = (userId) => db.prepare(`SELECT ${SPACE} FROM content_items WHERE owner_id = ?`).get(userId).n;
+const usedInAll = () => db.prepare(`SELECT ${SPACE} FROM content_items`).get().n;
+const linksOf = (userId) => db.prepare('SELECT COUNT(*) AS n FROM content_items WHERE owner_id = ? AND external_url IS NOT NULL').get(userId).n;
+
+function ensureLinkAllowed(userId, { userLinks }) {
+  if (userLinks && linksOf(userId) >= userLinks) throw new ContentError(409, `You can share at most ${userLinks} links. Delete one first.`, 'links_full');
+}
 
 function ensureRoom(userId, adding, { userMb, totalMb }) {
   const used = usedBy(userId);
@@ -191,33 +210,102 @@ function ensureRoom(userId, adding, { userMb, totalMb }) {
 
 // ── changes ─────────────────────────────────────────────────────────────────
 
-/** Stores a prepared image (images.js) as a draft: its owner fills in the rest with update(). */
-async function addImage(user, image, { storage, limits }) {
-  const sha256 = createHash('sha256').update(image.data).digest('hex');
-  if (db.prepare('SELECT 1 FROM content_blocked WHERE sha256 = ?').get(sha256)) {
-    throw new ContentError(403, 'An administrator removed this image, so it can\'t be shared again.', 'blocked');
-  }
-  const same = db.prepare('SELECT id FROM content_items WHERE owner_id = ? AND sha256 = ?').get(user.id, sha256);
-  if (same) throw new ContentError(409, 'You already uploaded this image.', 'duplicate');
-  const size = image.data.length;
-  ensureRoom(user.id, size + image.thumbnail.length, limits);
+const hash = (data) => createHash('sha256').update(data).digest('hex');
 
-  const item = { id: randomUUID(), format: image.type };
+/** Refuses a file an administrator removed, as it came (`original`) or without its metadata, and one the user has already. */
+function ensureNew(user, { data, original = data }, exceptId = '') {
+  const sha256 = hash(data);
+  if (db.prepare('SELECT 1 FROM content_blocked WHERE sha256 IN (?, ?)').get(sha256, hash(original))) {
+    throw new ContentError(403, "An administrator removed this file, so it can't be shared again.", 'blocked');
+  }
+  if (db.prepare('SELECT 1 FROM content_items WHERE owner_id = ? AND sha256 = ? AND id <> ?').get(user.id, sha256, exceptId)) {
+    throw new ContentError(409, 'You already shared this file.', 'duplicate');
+  }
+  return sha256;
+}
+
+/**
+ * Stores a checked file as a draft: its owner fills in the rest with update(). `file`:
+ *   type, data, original     what it is, its bytes, and as they arrived
+ *   thumbnail, width, height an image's (images.js)
+ *   template, entries        a property pack's (propertyPack.js)
+ *   link: { url, tag }       it stays elsewhere: only its thumbnail is stored
+ */
+async function addFile(user, file, { storage, limits }) {
+  const sha256 = ensureNew(user, file);
+  const size = file.data.length;
+  const thumbnailSize = file.thumbnail?.length ?? 0;
+  const ensureFits = () => {
+    ensureRoom(user.id, thumbnailSize + (file.link ? 0 : size), limits);
+    if (file.link) ensureLinkAllowed(user.id, limits);
+  };
+  ensureFits();
+
+  const item = { id: randomUUID(), format: file.type };
   try {
-    await storage.put(fileKey(item), image.data);
-    await storage.put(thumbnailKey(item), image.thumbnail);
+    if (!file.link) await storage.put(fileKey(item), file.data);
+    if (file.thumbnail) await storage.put(thumbnailKey(item), file.thumbnail);
     db.transaction(() => {
       if (!userService.findById(user.id)) throw new ContentError(401, 'Your account is gone.');
-      ensureRoom(user.id, size + image.thumbnail.length, limits); // others may have filled the server meanwhile
-      db.prepare(`INSERT INTO content_items (id, owner_id, status, format, size, thumbnail_size, width, height, sha256)
-        VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, ?)`)
-        .run(item.id, user.id, image.type, size, image.thumbnail.length, image.width, image.height, sha256);
+      ensureFits(); // others may have filled the server meanwhile
+      db.prepare(`INSERT INTO content_items (id, owner_id, status, type, format, size, thumbnail_size, width, height, sha256, template_key, entry_count)
+        VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(item.id, user.id, isPack(item) ? PACK : null, file.type, size, thumbnailSize, file.width ?? null, file.height ?? null, sha256, file.template ?? null, file.entries ?? null);
+      if (file.link) setLink(item.id, file.link);
     })();
   } catch (error) {
     await Promise.allSettled([storage.remove(fileKey(item)), storage.remove(thumbnailKey(item))]);
     throw error;
   }
   return toDto(findRow(item.id), user);
+}
+
+// ── links ───────────────────────────────────────────────────────────────────
+
+/** The file was just downloaded from this address, and is the item's. */
+const setLink = (id, { url, tag }) => db.prepare(`UPDATE content_items SET external_url = ?, link_tag = ?, link_state = 'ok',
+  link_checked_at = datetime('now'), link_full_at = datetime('now'), link_failed_at = NULL WHERE id = ?`).run(url, tag, id);
+
+/**
+ * What a look at a link found: ok, unreachable or changed. compared: the bytes were. Of a
+ * link that got another address or file meanwhile it says nothing.
+ */
+function setLinkState(item, state, { compared = false, tag = item.link_tag } = {}) {
+  db.prepare(`UPDATE content_items SET link_state = @state, link_tag = @tag, link_checked_at = datetime('now'),
+    link_full_at = CASE WHEN @compared THEN datetime('now') ELSE link_full_at END,
+    link_failed_at = CASE WHEN @state = 'unreachable' THEN COALESCE(link_failed_at, datetime('now')) END
+    WHERE id = @id AND external_url = @url AND sha256 = @sha256`)
+    .run({ state, tag, compared: compared ? 1 : 0, id: item.id, url: item.external_url, sha256: item.sha256 });
+}
+
+/** Links not looked at for a day, the longest waiting first. Drafts are gone in a day anyway. */
+const linksToCheck = () => db.prepare(`SELECT *, COALESCE(link_full_at < datetime('now', '-7 days'), 1) AS compare_due FROM content_items
+  WHERE external_url IS NOT NULL AND status <> 'draft' AND link_checked_at < datetime('now', '-1 day') ORDER BY link_checked_at`).all();
+
+/**
+ * The owner's link leads to this file now (addFile's `file`): the same one, maybe from
+ * another address, or a new version, which is reviewed like a new upload.
+ */
+async function replaceLinked(id, user, file, { storage, review, limits }) {
+  const before = getManaged(id, user);
+  const same = hash(file.data) === before.sha256;
+  const owner = { id: before.owner_id };
+  const sha256 = same ? before.sha256 : ensureNew(owner, file, id);
+  if (!same) {
+    ensureRoom(owner.id, Math.max(0, file.thumbnail.length - before.thumbnail_size), limits);
+    await storage.put(thumbnailKey(before), file.thumbnail);
+  }
+  return db.transaction(() => {
+    const item = getManaged(id, user);
+    setLink(id, file.link);
+    if (!same) {
+      const status = item.status === 'draft' ? 'draft' : statusAfterEdit({ ...item, status: item.status === 'published' ? 'pending' : item.status }, user, review);
+      db.prepare(`UPDATE content_items SET format = ?, size = ?, thumbnail_size = ?, width = ?, height = ?, sha256 = ?, status = ?,
+        updated_at = datetime('now') WHERE id = ?`)
+        .run(file.type, file.data.length, file.thumbnail.length, file.width, file.height, sha256, status, id);
+    }
+    return toDto(findRow(id), user);
+  })();
 }
 
 // CONTENT_REVIEW: whether an admin looks before others see it.
@@ -238,7 +326,10 @@ function update(id, user, details, { review }) {
       throw new ContentError(400, 'This licence asks to name the author: fill in who made it.');
     }
     if (item.status === 'draft' && !details.mayShare) {
-      throw new ContentError(400, 'Confirm that you may share this image.');
+      throw new ContentError(400, 'Confirm that you may share this.');
+    }
+    if (isPack(item) !== (details.type === PACK)) {
+      throw new ContentError(400, isPack(item) ? 'A property pack stays a property pack.' : 'An image is a map, a portrait or a token.');
     }
     db.prepare(`UPDATE content_items SET type = ?, title = ?, description = ?, licence = ?, author = ?, source_url = ?,
       status = ?, updated_at = datetime('now') WHERE id = ?`)
@@ -306,7 +397,7 @@ async function sweep(storage, now = Date.now()) {
 }
 
 module.exports = {
-  ContentError, TYPES, LICENCES, REPORT_REASONS, PAGE_SIZE,
-  mayBrowse, uploadRefusal, getVisible, toDto, list, usedBy, ensureRoom,
-  addImage, update, report, waiting, setStatus, remove, setMayUpload, sweep, fileKey, thumbnailKey,
+  ContentError, PACK, TYPES, LICENCES, REPORT_REASONS, PAGE_SIZE,
+  mayBrowse, uploadRefusal, getVisible, toDto, list, usedBy, ensureRoom, linksOf, ensureLinkAllowed, isPack,
+  addFile, getManaged, replaceLinked, setLinkState, linksToCheck, update, report, waiting, setStatus, remove, setMayUpload, sweep, fileKey, thumbnailKey,
 };
