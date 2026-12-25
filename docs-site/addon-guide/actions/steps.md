@@ -66,7 +66,7 @@ action.
 - `Min` / `Max` (both default 1): how many may be picked. **Done** works once `Min` are picked.
 - `Candidates`: only these tokens can be picked; the rest are dimmed. A list of tokens or of ids, e.g.
   `%inRange%` from a *Find*. The server checks the answer too: a token that isn't a candidate is refused.
-- `Output` holds the picked tokens, in the order they were picked, with the same fields as *Find* tokens:
+- `Output` holds the picked tokens, in the order they were picked, with these fields of *Find* tokens:
   `[{ id, name, x, y, w, h, cardId, mapId }]`.
 
 **RequestPoint**: the player gets a crosshair and a bar with the message and **Cancel** (or Esc). The
@@ -112,13 +112,8 @@ See [RunScript](./run-script.md).
 
 | Step | What it does | Arguments |
 |---|---|---|
-| **SetProperty** | Creates or updates one property; with `Protected`, a secret nothing can read back | `Of`, `ParentId`, `PropertyName`, `PropertyValue`, `Protected` |
-| **SetProperties** | Creates or updates several properties on one entity | `Of`, `ParentId`, `Properties` |
-| **GetPropertyValue** | Reads one property, or `DefaultValue` when it doesn't exist | `Of`, `ParentId`, `PropertyName`, `Output`, `DefaultValue` |
-| **DeleteProperty** | Deletes a property by entity and name. Does nothing if it doesn't exist. | `Of`, `ParentId`, `PropertyName` |
-| **AddPropertyListItem** | Adds a row to a list property | `Of`, `ParentId`, `PropertyName`, `Fields`, `Output` |
-| **UpdatePropertyListItem** | Changes fields of one row | `Of`, `ParentId`, `PropertyName`, `ItemId`, `Fields` |
-| **RemovePropertyListItem** | Removes one row | `Of`, `ParentId`, `PropertyName`, `ItemId` |
+| **Property** | `Set`s a property (made if missing; with `Protected`, a secret nothing can read back), `SetMany` at once, `Change`s a number, `Get`s one into a variable or `Delete`s one | `Operation`, `Of`, `ParentId`, `PropertyName`; Set: `PropertyValue`, `Protected`; SetMany: `Properties`; Change: `Amount`, `Min`, `Max`; Get, Change: `Output`, `DefaultValue` |
+| **PropertyList** | `Add`s a row to a list property, `Update`s fields of one or `Remove`s one | `Operation`, `Of`, `ParentId`, `PropertyName`; Add, Update: `Fields`; Update, Remove: `ItemId`; Add: `Output` |
 
 **`Of`** says whose property it is:
 
@@ -130,13 +125,32 @@ See [RunScript](./run-script.md).
 | `game` | the game (`ParentId` is not needed) |
 
 ```json
-{ "Type": "SetProperty", "Data": { "Of": "tokenCard", "ParentId": "%target.id%", "PropertyName": "blessed", "PropertyValue": "true" } }
+{ "Type": "Property", "Data": { "Operation": "Set", "Of": "tokenCard", "ParentId": "%target.id%", "PropertyName": "blessed", "PropertyValue": "true" } }
 ```
 
-**SetProperties** takes one `propertyName=value` per line, split at the first `=`:
+**Property → `Change`** adds `Amount` to a number (a negative one takes away): damage, healing, counters.
 
 ```json
-{ "Type": "SetProperties", "Data": {
+[
+  { "Type": "Property", "Data": { "Operation": "Change", "Of": "tokenCard", "ParentId": "%target.id%",
+      "PropertyName": "hp", "Amount": "-%damage%", "Min": "0" } },
+  { "Type": "Property", "Data": { "Operation": "Change", "Of": "tokenCard", "ParentId": "%target.id%",
+      "PropertyName": "hp", "Amount": "%healing%", "Max": "hp_max" } }
+]
+```
+
+- `Min` stops taking away and `Max` stops adding. Each is a number, or the name of another property of the
+  same owner (`hp_max`). A value already past the limit isn't pulled back: 15 of 10 HP minus 2 is 13.
+- `Output` gets the new value.
+- Changes of one property run one after another, so two actions that hit the same token at once both count.
+- A missing property is an error, unless `DefaultValue` gives the number to start from (`0` for a counter).
+  So is one that isn't a number, or is protected.
+
+**Property → `SetMany`** takes one `propertyName=value` per line, split at the first `=`:
+
+```json
+{ "Type": "Property", "Data": {
+    "Operation": "SetMany",
     "ParentId": "%newCardId%",
     "Properties": "item_name=%name%\nitem_rarity=%rarity%\nitem_description=%description%" } }
 ```
@@ -145,18 +159,18 @@ Lines are split **before** tokens are filled in, so a value may contain line bre
 
 ### Protected properties
 
-**SetProperty** with `Protected` = `true` stores a secret, such as an API token a settings view saves. After
-that, nothing reads it back: not players, cards, `%q:` tokens, *GetPropertyValue* or *RunScript*, and its
+**Property** `Set` with `Protected` = `true` stores a secret, such as an API token a settings view saves. After
+that, nothing reads it back: not players, cards, `%q:` tokens, *Property* `Get` or *RunScript*, and its
 value is never sent to anyone's browser. Only *SendRequest* and *DownloadResource* use it, as the bearer token
 (`BearerTokenPropertyName`) or in the request body (`IncludeProtectedPropertyNames`).
 
-A protected property stays protected: a later *SetProperty* on it (with or without `Protected`) changes the
+A protected property stays protected: a later `Set` on it (with or without `Protected`) changes the
 value and keeps it secret.
 
 ```json
 [
   { "Type": "RequirePermission", "Data": { "EntityId": "%gameId%", "Permission": "Edit", "StopIfDenied": true } },
-  { "Type": "SetProperty", "Data": { "ParentId": "%gameId%", "PropertyName": "myaddon_token", "PropertyValue": "%token%", "Protected": true } }
+  { "Type": "Property", "Data": { "Operation": "Set", "ParentId": "%gameId%", "PropertyName": "myaddon_token", "PropertyValue": "%token%", "Protected": true } }
 ]
 ```
 
@@ -175,8 +189,9 @@ within 4 squares", "the cards marked *monster*".
 
 | Argument | Used for | Meaning |
 |---|---|---|
-| `What` | all | `tokens`, `elements`, `cards`, `maps`, `battleMaps`, `players`, `actions` or `layouts` |
+| `What` | all | `tokens`, `elements`, `cards`, `maps`, `battleMaps`, `players`, `actions`, `layouts`, `playlists` or `materials` |
 | `Id`, `Name` | all | Only the one with this id / these with this name |
+| `NameContains` | all | Only those whose name has this in it (case ignored) |
 | `Property` | cards, maps, tokens, elements | Only those that have a property with this name, e.g. `monster` |
 | `MapId` | tokens, elements | The map to look on. Empty: the map the player is looking at |
 | `AllMaps` | tokens, elements | Look on every map of the game instead |
@@ -184,6 +199,10 @@ within 4 squares", "the cards marked *monster*".
 | `Near` + `Radius` | tokens, elements | Only those within `Radius` squares of a point (`{x, y}`, e.g. `%point%`) or of a token (its id, or `%target%`). Counted to the token's edge; the token itself isn't included. |
 | `Shape`, `Width`, `Height`, `Angle`, `Toward` | tokens, elements | Only those in another [area](#areas): a rect, a line or a cone at `Near` |
 | `IncludeTemplates` | cards | Card templates too |
+| `Kind` | playlists | `music` (default), `soundboard` or `any` |
+| `State` | playlists | Music that is `active` now (playing or paused), `playing`, `paused` or `stopped`; `any` (default) |
+| `Key` | materials | Only the one with this key |
+| `Type` | materials | `image`, `audio`, `video`, `json`, `text`, `other` or `any` (default) |
 | `First` | all | Store the first one found (or nothing) instead of a list |
 | `Output` | all | The variable |
 
@@ -191,14 +210,20 @@ What each item holds:
 
 | `What` | Fields |
 |---|---|
-| `tokens` | `id`, `name`, `x`, `y` (the centre, in map pixels), `w`, `h`, `cardId`, `mapId` |
-| `elements` | `id`, `name`, `type`, `isToken`, `x`, `y`, `w`, `h`, `cardId`, `mapId`, `object` (the element as drawn) |
+| `tokens` | `id`, `name`, `x`, `y` (the centre, in map pixels), `w`, `h`, `cardId`, `mapId`, `hidden` |
+| `elements` | `id`, `name`, `type`, `isToken`, `x`, `y`, `w`, `h`, `cardId`, `mapId`, `hidden`, `object` (the element as drawn) |
 | `cards` | `id`, `name`, `key`, `isTemplate`, `isHidden` |
 | `maps` | `id`, `name`, `gridSize`, `width`, `height` |
 | `battleMaps` | `id`, `name`, `mapId` |
 | `players` | `id`, `name`, `color`, `isOwner` |
 | `actions` | `id`, `name`, `prefix`, `hook` |
 | `layouts` | `id`, `name` |
+| `playlists` | `id`, `name`, `kind`, `mode` (`sequential` or `concurrent`), `shuffle`, `repeat`, `volume` (0 to 1), `trackCount`, `state` (`playing`, `paused` or `stopped`; empty for soundboards), `currentTrackId`, `currentTrackName` (empty when stopped, or when it plays all tracks at once) |
+| `materials` | `id`, `name`, `key`, `type`, `mimeType`. Read a text one with *Material* `Read` |
+
+`hidden` is true when no player sees the token or element, only GMs: by its permissions, or because its
+layer is hidden or *GM only*. Pass it on when an action would give a token away, e.g. *TurnOrder* `Add`
+with `Hidden` `%target.hidden%`.
 
 *Find* runs as the system, so it also finds what the triggering player can't see (hidden elements, other
 players' cards). Check permissions with *RequirePermission* when that matters.
@@ -206,6 +231,15 @@ players' cards). Check permissions with *RequirePermission* when that matters.
 ```json
 { "Type": "Find", "Data": { "What": "tokens", "Near": "%point%", "Radius": "4", "WithCard": true, "Output": "inBlast" } }
 { "Type": "Find", "Data": { "What": "tokens", "Near": "%caster%", "Shape": "cone", "Radius": "3", "Toward": "%point%", "Output": "burnt" } }
+```
+
+Several playlists can play at once. This stops all the music:
+
+```json
+{ "Type": "Find", "Data": { "What": "playlists", "State": "active", "Output": "active" } }
+{ "Type": "ForEach", "Data": { "Collection": "active", "ItemName": "music", "Do": [
+  { "Type": "Playlist", "Data": { "Operation": "Stop", "PlaylistId": "%music.id%" } }
+] } }
 ```
 
 ### Areas
@@ -331,8 +365,7 @@ Supported notation:
 | **AddToolbarButton** | Adds a button at the end of the main toolbar that runs an action, or with `MenuId` a dropdown menu | `Name`, `UiName`, `Action`, `OnlyTriggeringPlayer`, `GmOnly`, `MenuId`, `MenuName`, `ActionArgs` |
 | **AddMapTool** | Adds a tool to the Tools panel; clicking the map with it runs an action (see [Map tools](#map-tools)) | `Name`, `UiName`, `Action`, `Hint`, `Target`, `StayActive`, `OnlyTriggeringPlayer`, `GmOnly`, `ActionArgs` |
 | **Layout** | `Create`s a layout from a `Preset` (combat, exploration, roleplay) or, with `custom`, a `Spec`; `Apply` switches everyone to one now; `Default` makes one what players get on joining, or with a `PlayerId` that player's own (an empty `LayoutId` puts them back on the game's); `Delete` | `Operation`, `LayoutId`, `PlayerId` (Default); Create: `Name`, `Preset`, `Spec`, `BattleMapId`, `MakeDefault`, `Share`, `Output` |
-| **FireClientMediator** | Sends an event to the players' browsers | `EventName`, `Payload`, `Player` |
-| **RunClientCommand** | Runs a panel command in one player's browser | `Panel`, `Command`, `Player`, `Data` |
+| **ClientCommand** | For cards: `Run`s a panel command in one player's browser, `Reply`s to the card that started the action, or sends an `Event` to the players' browsers | `Operation`, `Data`; Run: `Panel`, `Command`, `Player`; Event: `EventName`, `Player` |
 
 **Layout `Spec`** (with `Preset` `custom`): the arrangement as JSON. Each part is a panel name, a group of
 tabs `{ "panels": ["map", "dice"], "size": 65 }`, or a split `{ "split": "columns" | "rows", "items": [ ... ], "size": 30 }`;
@@ -344,7 +377,15 @@ tabs `{ "panels": ["map", "dice"], "size": 65 }`, or a split `{ "split": "column
 { "split": "columns", "items": [ { "panels": ["map"], "size": 70 }, { "split": "rows", "items": ["chat", "dice"] } ] }
 ```
 
-**RunClientCommand → what it can run**:
+**ClientCommand → `Reply`** answers the card that ran the action. The card registers a panel with a `Reply`
+command and passes the panel's name to the action as `replyTo`; the step sends `Data` (JSON) there, to that
+player only. When no card asked (there is no `%replyTo%`), it does nothing.
+
+```json
+{ "Type": "ClientCommand", "Data": { "Operation": "Reply", "Data": "%result%" } }
+```
+
+**ClientCommand → what `Run` can run**:
 
 | Panel | Command | What it does | `Data` |
 |---|---|---|---|
@@ -476,7 +517,7 @@ Or, from a token's right-click menu, turn the token a quarter and hide it from t
 
 | Step | What it does | Arguments |
 |---|---|---|
-| **PlaySound** / **StopSound** | Plays or stops a soundboard sound for one player or everyone | `ResourceId`, `Player` |
+| **Sound** | `Play`s a soundboard sound, `Stop`s it, or `StopAll` stops every one, for one player or everyone | `Operation`, `ResourceId` (Play, Stop), `Player` |
 | **Playlist** | `Play`s (or resumes), `Pause`s or `Stop`s a music playlist for everyone, or moves a playing one to its `Next` or `Previous` track | `Operation`, `PlaylistId` |
 
 ## Turn order
@@ -574,7 +615,8 @@ written to the game's event log.
 ## Replaced steps
 
 These steps were folded into a step with an `Operation`. Actions that use them keep working: they run as
-the new step. The action editor shows them in their new form, and saving the action stores it so.
+the new step. The action editor shows them in their new form, and saving the action stores it so. A server
+older than a new step skips it: an addon that uses one should set `minAppVersion`.
 `game.step("ChangeMap", ...)` in a *RunScript* works too. Write the new form in new actions.
 
 | Old step | Now |
@@ -587,6 +629,11 @@ the new step. The action editor shows them in their new form, and saving the act
 | **GetTurnOrder** | **TurnOrder** with `Operation` `Get`; its `Output` is `Result` |
 | **PlayPlaylist** / **PausePlaylist** / **StopPlaylist** | **Playlist** with `Operation` `Play` / `Pause` / `Stop` |
 | **SetResource** / **UpdateResource** / **ReadResource** / **DeleteResource** | **Material** with `Operation` `Save` / `Update` / `Read` / `Delete` |
+| **SetProperty** / **SetProperties** / **GetPropertyValue** / **DeleteProperty** | **Property** with `Operation` `Set` / `SetMany` / `Get` / `Delete` |
+| **AddPropertyListItem** / **UpdatePropertyListItem** / **RemovePropertyListItem** | **PropertyList** with `Operation` `Add` / `Update` / `Remove` |
+| **PlaySound** / **StopSound** | **Sound** with `Operation` `Play` / `Stop` |
+| **RunClientCommand** | **ClientCommand** with `Operation` `Run` |
+| **FireClientMediator** | **ClientCommand** with `Operation` `Event`; its `Payload` is `Data` |
 
 ## Removed steps
 
@@ -600,7 +647,7 @@ event log (and as ✗ in the editor).
 | **Calculate** | *SetVariable* with `Type`, or *RunScript* |
 | **FilterCollection** | *Find* with its filters, or *RunScript* (`vars.list.filter(...)`) |
 | **Assign Variables** (`QueryData`) | One *SetVariable* per value, or *RunScript* returning an object |
-| **QueryProperties** | *GetPropertyValue*, or `%q:` tokens |
+| **QueryProperties** | *Property* `Get`, or `%q:` tokens |
 | **SendCommand** | The step for what you want to do |
 
 *If* and *ForEach* no longer take an action name (`ActionTrue`, `ActionFalse`, `Action`): put the steps in
