@@ -175,8 +175,9 @@ within 4 squares", "the cards marked *monster*".
 
 | Argument | Used for | Meaning |
 |---|---|---|
-| `What` | all | `tokens`, `elements`, `cards`, `maps`, `battleMaps`, `players`, `actions` or `layouts` |
+| `What` | all | `tokens`, `elements`, `cards`, `maps`, `battleMaps`, `players`, `actions`, `layouts`, `playlists` or `materials` |
 | `Id`, `Name` | all | Only the one with this id / these with this name |
+| `NameContains` | all | Only those whose name has this in it (case ignored) |
 | `Property` | cards, maps, tokens, elements | Only those that have a property with this name, e.g. `monster` |
 | `MapId` | tokens, elements | The map to look on. Empty: the map the player is looking at |
 | `AllMaps` | tokens, elements | Look on every map of the game instead |
@@ -184,6 +185,10 @@ within 4 squares", "the cards marked *monster*".
 | `Near` + `Radius` | tokens, elements | Only those within `Radius` squares of a point (`{x, y}`, e.g. `%point%`) or of a token (its id, or `%target%`). Counted to the token's edge; the token itself isn't included. |
 | `Shape`, `Width`, `Height`, `Angle`, `Toward` | tokens, elements | Only those in another [area](#areas): a rect, a line or a cone at `Near` |
 | `IncludeTemplates` | cards | Card templates too |
+| `Kind` | playlists | `music` (default), `soundboard` or `any` |
+| `State` | playlists | Music that is `active` now (playing or paused), `playing`, `paused` or `stopped`; `any` (default) |
+| `Key` | materials | Only the one with this key |
+| `Type` | materials | `image`, `audio`, `video`, `json`, `text`, `other` or `any` (default) |
 | `First` | all | Store the first one found (or nothing) instead of a list |
 | `Output` | all | The variable |
 
@@ -199,6 +204,8 @@ What each item holds:
 | `players` | `id`, `name`, `color`, `isOwner` |
 | `actions` | `id`, `name`, `prefix`, `hook` |
 | `layouts` | `id`, `name` |
+| `playlists` | `id`, `name`, `kind`, `mode` (`sequential` or `concurrent`), `shuffle`, `repeat`, `volume` (0 to 1), `trackCount`, `state` (`playing`, `paused` or `stopped`; empty for soundboards), `currentTrackId`, `currentTrackName` (empty when stopped, or when it plays all tracks at once) |
+| `materials` | `id`, `name`, `key`, `type`, `mimeType`. Read a text one with *Material* `Read` |
 
 *Find* runs as the system, so it also finds what the triggering player can't see (hidden elements, other
 players' cards). Check permissions with *RequirePermission* when that matters.
@@ -206,6 +213,15 @@ players' cards). Check permissions with *RequirePermission* when that matters.
 ```json
 { "Type": "Find", "Data": { "What": "tokens", "Near": "%point%", "Radius": "4", "WithCard": true, "Output": "inBlast" } }
 { "Type": "Find", "Data": { "What": "tokens", "Near": "%caster%", "Shape": "cone", "Radius": "3", "Toward": "%point%", "Output": "burnt" } }
+```
+
+Several playlists can play at once. This stops all the music:
+
+```json
+{ "Type": "Find", "Data": { "What": "playlists", "State": "active", "Output": "active" } }
+{ "Type": "ForEach", "Data": { "Collection": "active", "ItemName": "music", "Do": [
+  { "Type": "Playlist", "Data": { "Operation": "Stop", "PlaylistId": "%music.id%" } }
+] } }
 ```
 
 ### Areas

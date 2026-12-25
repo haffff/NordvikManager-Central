@@ -244,11 +244,16 @@ Every step there is, with its arguments. Arguments are text and take tokens unle
 - `Folder`: Folder of its panel to put the copy in, e.g. "Encounters/Forest" (made where missing). Leave empty to put it right after the original.
 - `Output` (variable name): Name of the variable where the copy's id will be stored.
 
-**Find**: Finds the game's tokens, cards, maps, players… and stores them as a list (or the first one). Tokens are looked for on the map the player is looking at unless you say otherwise.
+**Find**: Finds the game's tokens, cards, maps, players, playlists, materials… and stores them as a list (or the first one). Tokens are looked for on the map the player is looking at unless you say otherwise.
 
-- `What`: What to find: tokens, elements, cards, maps, battleMaps, players, actions or layouts.
+- `What`: What to find: tokens, elements, cards, maps, battleMaps, players, actions, layouts, playlists or materials.
 - `Id`: Only the one with this id.
 - `Name`: Only those with this name.
+- `NameContains`: Only those whose name has this in it, e.g. 'tavern' (case ignored).
+- `Kind` (only for What playlists): Playlists: music (default), soundboard or any.
+- `State` (only for What playlists): Music playlists: only those active now (playing or paused), playing, paused or stopped. Several can play at once.
+- `Key` (only for What materials): Materials: only the one with this key.
+- `Type` (only for What materials): Materials: only this type of file. One of any, image, audio, video, json, text, other.
 - `Property`: Only those that have a property with this name (cards, maps, tokens, elements), e.g. 'hostile'.
 - `MapId`: Tokens and elements: the map to look on. Empty: the map the player is looking at.
 - `AllMaps` (true/false): Tokens and elements: look on every map of the game.
