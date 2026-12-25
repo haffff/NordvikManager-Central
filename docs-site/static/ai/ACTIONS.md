@@ -82,7 +82,7 @@ The `hook` number. A hooked action runs every time it happens, only while switch
 | 16 | Map Changed (a battle map view switched map) | `Data` (`id`, `mapId`), `Player` | |
 | 17 | Game Updated | `Data`, `Player` | |
 | 18 | Chat Message | `Data`, `Player` | |
-| 19 | Chat Command (a `/command` the action lists) | `ChatCommand`, `ChatArgs`, `ChatText`, `Player` | **required**: the commands, e.g. `poll, vote` |
+| 19 | Chat Command (a `/command` the action lists) | `ChatCommand`, `ChatArgs`, `ChatText`, `Player`, `battleMapId`, `mapId` (where the player is looking) | **required**: the commands, e.g. `poll, vote` |
 | 20 / 21 / 22 | Card Added / Updated / Deleted | `Data`, `Player` | |
 | 23 | Turn Changed | `Data` (`mapId`, `round`, `currentEntryId`, `elementId`: the token whose turn it is) | |
 

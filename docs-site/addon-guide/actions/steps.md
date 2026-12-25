@@ -66,7 +66,7 @@ action.
 - `Min` / `Max` (both default 1): how many may be picked. **Done** works once `Min` are picked.
 - `Candidates`: only these tokens can be picked; the rest are dimmed. A list of tokens or of ids, e.g.
   `%inRange%` from a *Find*. The server checks the answer too: a token that isn't a candidate is refused.
-- `Output` holds the picked tokens, in the order they were picked, with the same fields as *Find* tokens:
+- `Output` holds the picked tokens, in the order they were picked, with these fields of *Find* tokens:
   `[{ id, name, x, y, w, h, cardId, mapId }]`.
 
 **RequestPoint**: the player gets a crosshair and a bar with the message and **Cancel** (or Esc). The
@@ -210,8 +210,8 @@ What each item holds:
 
 | `What` | Fields |
 |---|---|
-| `tokens` | `id`, `name`, `x`, `y` (the centre, in map pixels), `w`, `h`, `cardId`, `mapId` |
-| `elements` | `id`, `name`, `type`, `isToken`, `x`, `y`, `w`, `h`, `cardId`, `mapId`, `object` (the element as drawn) |
+| `tokens` | `id`, `name`, `x`, `y` (the centre, in map pixels), `w`, `h`, `cardId`, `mapId`, `hidden` |
+| `elements` | `id`, `name`, `type`, `isToken`, `x`, `y`, `w`, `h`, `cardId`, `mapId`, `hidden`, `object` (the element as drawn) |
 | `cards` | `id`, `name`, `key`, `isTemplate`, `isHidden` |
 | `maps` | `id`, `name`, `gridSize`, `width`, `height` |
 | `battleMaps` | `id`, `name`, `mapId` |
@@ -220,6 +220,10 @@ What each item holds:
 | `layouts` | `id`, `name` |
 | `playlists` | `id`, `name`, `kind`, `mode` (`sequential` or `concurrent`), `shuffle`, `repeat`, `volume` (0 to 1), `trackCount`, `state` (`playing`, `paused` or `stopped`; empty for soundboards), `currentTrackId`, `currentTrackName` (empty when stopped, or when it plays all tracks at once) |
 | `materials` | `id`, `name`, `key`, `type`, `mimeType`. Read a text one with *Material* `Read` |
+
+`hidden` is true when no player sees the token or element, only GMs: by its permissions, or because its
+layer is hidden or *GM only*. Pass it on when an action would give a token away, e.g. *TurnOrder* `Add`
+with `Hidden` `%target.hidden%`.
 
 *Find* runs as the system, so it also finds what the triggering player can't see (hidden elements, other
 players' cards). Check permissions with *RequirePermission* when that matters.

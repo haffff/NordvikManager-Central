@@ -38,7 +38,7 @@ Read fields inside `Data` with a path, e.g. `%Data.id%` or `%Data.name%`.
 | 16 | Map Changed | A battle map view switches to another map | `Data` (`id` = battle map view, `mapId`), `Player` |
 | 17 | Game Updated | The GM saves the game settings | `Data` (e.g. `name`), `Player` |
 | 18 | Chat Message | Any chat message is posted | `Data`, `Player` |
-| 19 | Chat Command | A chat command the action lists in its hook filter is typed | `ChatCommand`, `ChatArgs`, `ChatText`, `Player` |
+| 19 | Chat Command | A chat command the action lists in its hook filter is typed | `ChatCommand`, `ChatArgs`, `ChatText`, `Player`, `battleMapId`, `mapId` |
 | 20 | Card Added | A card is created | `Data`, `Player` |
 | 21 | Card Updated | A card changes | `Data`, `Player` |
 | 22 | Card Deleted | A card is deleted | `Data`, `Player` |
@@ -97,6 +97,7 @@ Players can type their own commands in chat, e.g. `/cast fireball 3`:
 | `ChatCommand` | `cast` (without the slash) |
 | `ChatArgs` | `fireball 3` (everything after the first space) |
 | `ChatText` | `/cast fireball 3` |
+| `battleMapId`, `mapId` | the battle map view the player is looking at and its map, so steps without a `MapId` work there; empty when no map is open |
 
 - The action's [hook filter](#hook-filter) lists the commands it handles, e.g. `cast`. Only a listed
   command runs it, and a command no enabled action lists still gets "Wrong command".
