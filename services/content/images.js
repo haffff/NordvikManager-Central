@@ -36,9 +36,10 @@ function inTurn(work) {
 }
 
 /**
- * { type, data, thumbnail, width, height }. Throws ImageFileError when it can't be shared.
+ * { type, data, original, thumbnail, width, height }. Throws ImageFileError when it can't be shared.
  * linked: the file stays where it is, so its bytes can't be changed: it's refused when it
- * says where it was taken, instead of cleaned.
+ * says where it was taken, instead of cleaned. `original` is then the cleaned form: what an
+ * upload of the same file is stored (and blocked) as.
  */
 function prepareImage(upload, { linked = false } = {}) {
   const { type, data } = cleanImage(upload);
@@ -58,7 +59,7 @@ function prepareImage(upload, { linked = false } = {}) {
         .webp({ quality: 80 })
         .toBuffer();
       const { width, height } = info.autoOrient ?? info;
-      return { type, data: linked ? upload : data, thumbnail, width, height };
+      return { type, ...(linked ? { data: upload, original: data } : { data, original: upload }), thumbnail, width, height };
     } catch (error) {
       if (error instanceof ImageFileError) throw error;
       throw new ImageFileError('The image could not be read. It may be damaged.');

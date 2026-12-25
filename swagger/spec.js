@@ -334,8 +334,8 @@ const spec = {
         tags: ['Content'],
         summary: 'Show or hide an item, closing its reports (admin)',
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['status'], properties: { status: { type: 'string', enum: ['published', 'hidden'] }, reason: { type: 'string', maxLength: 500 } } } } } },
-        responses: { 200: { description: 'The item' }, 409: { description: 'Still a draft' } },
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['status'], properties: { status: { type: 'string', enum: ['published', 'hidden'] }, reason: { type: 'string', maxLength: 500 }, sha256: { type: 'string', description: 'Of the file the admin saw' }, updatedAt: { type: 'string', description: 'As in the item the admin saw' } } } } } },
+        responses: { 200: { description: 'The item' }, 409: { description: 'Still a draft, or changed since the admin saw it (changed_since)' } },
       },
     },
 

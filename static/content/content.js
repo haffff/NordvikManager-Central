@@ -373,13 +373,28 @@ function canvasWorks(context) {
   return works;
 }
 
+/** Whether a file is an animated PNG or WebP. By its chunks: a title may have those letters too. */
+async function isAnimated(file) {
+  const read = async (start, length) => new DataView(await file.slice(start, start + length).arrayBuffer());
+  const text = (view, at) => (view.byteLength < at + 4 ? '' : String.fromCharCode(...[0, 1, 2, 3].map((i) => view.getUint8(at + i))));
+  const head = await read(0, 21);
+  if (text(head, 0) === 'RIFF' && text(head, 8) === 'WEBP') return text(head, 12) === 'VP8X' && head.byteLength > 20 && (head.getUint8(20) & 2) !== 0;
+  if (text(head, 0) !== '\x89PNG') return false;
+  for (let at = 8; ;) { // acTL comes before the picture itself
+    const chunk = await read(at, 8);
+    const type = text(chunk, 4);
+    if (type === 'acTL') return true;
+    if (!type || type === 'IDAT') return false;
+    at += 12 + chunk.getUint32(0);
+  }
+}
+
 /**
  * { blob, width, height, shrunk }: what to upload for a chosen file. A small one goes as it
  * is (the server drops its metadata); a bigger one becomes a WebP of at most 8192 px a side.
  */
 async function preparePicture(file, maxBytes) {
-  const start = new TextDecoder('latin1').decode(await file.slice(0, 4096).arrayBuffer());
-  if (file.type === 'image/gif' || start.includes('acTL') || start.includes('ANIM')) throw new PictureError("Animated images can't be shared. Choose a still picture.");
+  if (file.type === 'image/gif' || await isAnimated(file)) throw new PictureError("Animated images can't be shared. Choose a still picture.");
   let bitmap;
   try {
     bitmap = await createImageBitmap(file);

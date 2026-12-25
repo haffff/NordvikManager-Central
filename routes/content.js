@@ -242,7 +242,7 @@ function createContentRouter({ settings, storage, fetchFile = createFileFetcher(
         throw new ContentError(415, 'Send the file itself as the request body, with its Content-Type (e.g. image/webp, or application/octet-stream for a property pack).');
       }
       const file = looksLikePack(req.body) ? { type: 'json', ...readPack(req.body) } : await prepare(req.body);
-      return content.addFile(req.account, { ...file, original: req.body }, { storage, limits: settings });
+      return content.addFile(req.account, file, { storage, limits: settings });
     }));
   });
 
@@ -317,10 +317,13 @@ function createContentRouter({ settings, storage, fetchFile = createFileFetcher(
     [
       bodyText('status', { max: 20 }).isIn(['published', 'hidden']).withMessage('status is published or hidden.'),
       bodyText('reason', { label: 'The reason', optional: true, max: 500 }),
+      bodyText('sha256', { optional: true, max: 64 }),
+      bodyText('updatedAt', { optional: true, max: 30 }),
     ],
     validate,
     (req, res) => {
-      const item = content.setStatus(req.params.id, req.account, req.body.status, req.body.reason);
+      const { status, reason, sha256, updatedAt } = req.body;
+      const item = content.setStatus(req.params.id, req.account, status, reason, { sha256, updatedAt });
       logger.info(`[content] ${req.account.username} set ${item.id} to ${item.status}`);
       res.json(item);
     });

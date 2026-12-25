@@ -31,6 +31,8 @@ test('anything but names and text values is refused, saying where', () => {
   assert.throws(() => read(entry({ hp: 7 })), /"hp" must be text/);
   assert.throws(() => read(entry({ hp: { a: 1 } })), /"hp" must be text/);
   assert.throws(() => read(entry({ '': 'x' })), /without a name/);
+  assert.throws(() => read(entry({ hp: '\ud800' })), /"hp" must be text/, 'half a character pair');
+  assert.throws(() => read(entry({ '\ud800': '7' })), /without a name/);
   for (const name of ['template_id', 'Player_Owner ']) assert.throws(() => read(entry({ [name]: 'x' })), /belongs to a game/);
 });
 

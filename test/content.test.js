@@ -447,6 +447,76 @@ test('a removed file is refused as an upload and as a link', async () => {
   assert.equal((await app.upload(bob, remote.data)).body.code, 'blocked');
 });
 
+test('a removed upload is refused as a link too, with the metadata it came with', async () => {
+  const app = await open();
+  const raw = await sharp({ create: { width: 50, height: 30, channels: 3, background: '#123' } }).withExif({ IFD0: { Artist: 'Ann' } }).jpeg().toBuffer();
+  const { body } = await app.upload(ann, raw);
+  assert.notEqual(body.sha256, require('node:crypto').createHash('sha256').update(raw).digest('hex'), 'its metadata was removed');
+  await app.call(admin, 'DELETE', `/${body.id}?block=true`);
+  answer(raw);
+  assert.equal((await app.call(bob, 'POST', '/link', { url: cave })).body.code, 'blocked');
+});
+
+test("a hidden file doesn't come back by replacing it, or by deleting the account", async () => {
+  const app = await open();
+  const { id } = await shareLink(app);
+  const bad = remote.data;
+  await app.call(admin, 'POST', `/${id}/status`, { status: 'hidden' });
+  answer(await picture());
+  assert.equal((await app.call(ann, 'POST', `/${id}/relink`, {})).body.status, 'hidden');
+  await app.call(ann, 'DELETE', `/${id}`);
+  assert.equal((await app.upload(ann, bad)).body.code, 'blocked');
+
+  const file = await picture();
+  const kept = await picture();
+  const hidden = (await app.upload(ann, file)).body;
+  await app.upload(ann, kept);
+  await app.call(ann, 'POST', `/${hidden.id}/update`, DETAILS);
+  await app.call(admin, 'POST', `/${hidden.id}/status`, { status: 'hidden' });
+  userService.deleteUser(ann.id);
+  assert.equal((await app.upload(bob, file)).body.code, 'blocked');
+  assert.equal((await app.upload(bob, kept)).status, 201);
+});
+
+test("an admin taking the new file of someone's link: reviewed as if the owner did", async () => {
+  for (const [review, status] of [['none', 'published'], ['all', 'pending']]) {
+    const app = await open({ review });
+    const { id } = await shareLink(app);
+    await app.call(admin, 'POST', `/${id}/status`, { status: 'published' });
+    answer(await picture());
+    assert.equal((await app.call(admin, 'POST', `/${id}/relink`, {})).body.status, status, review);
+    await app.call(admin, 'DELETE', `/${id}`);
+  }
+});
+
+test('an admin approves only what they were shown', async () => {
+  const app = await open({ review: 'all' });
+  const { id } = await shareLink(app);
+  const shown = async () => { const { sha256, updatedAt } = (await app.call(admin, 'GET', '/?status=pending')).body.data[0]; return { status: 'published', sha256, updatedAt }; };
+  const first = await shown();
+  answer(await picture());
+  await app.call(ann, 'POST', `/${id}/relink`, {});
+  const refused = await app.call(admin, 'POST', `/${id}/status`, first);
+  assert.deepEqual([refused.status, refused.body.code], [409, 'changed_since']);
+  const second = await shown();
+  db.prepare("UPDATE content_items SET updated_at = '2020-01-01 00:00:00' WHERE id = ?").run(id); // details edited at another time
+  assert.equal((await app.call(admin, 'POST', `/${id}/status`, second)).status, 409);
+  assert.equal((await app.call(admin, 'POST', `/${id}/status`, await shown())).body.status, 'published');
+});
+
+test('the page tells animated pictures by their chunks, not by a title', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '../static/content/content.js'), 'utf8');
+  const isAnimated = new Function(`${source.match(/async function isAnimated[\s\S]*?\n}/)[0]}; return isAnimated;`)();
+  const image = (format, options) => sharp({ create: { width: 20, height: 10, channels: 3, background: '#456' } }).withExif({ IFD0: { ImageDescription: 'ANIMAL CAVE acTL' } })[format](options).toBuffer();
+  for (const format of ['jpeg', 'png', 'webp']) assert.equal(await isAnimated(new Blob([await image(format)])), false, format);
+  assert.equal(await isAnimated(new Blob(['x'])), false);
+  const frames = await sharp(Buffer.alloc(20 * 20 * 3, 7).fill(200, 600), { raw: { width: 20, height: 20, channels: 3, pageHeight: 10 } }).webp({ loop: 0, delay: [100, 100] }).toBuffer();
+  assert.equal(await isAnimated(new Blob([frames])), true, 'webp');
+  const png = await image('png');
+  const acTL = Buffer.concat([Buffer.from([0, 0, 0, 8]), Buffer.from('acTL'), Buffer.alloc(12)]);
+  assert.equal(await isAnimated(new Blob([png.subarray(0, 33), acTL, png.subarray(33)])), true, 'png');
+});
+
 // ── property packs ──────────────────────────────────────────────────────────
 
 test('a property pack is shared like an image, without a picture', async () => {

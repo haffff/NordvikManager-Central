@@ -94,7 +94,7 @@ function toDto(item, user) {
     ...(item.external_url ? { link: { url: item.external_url, state: item.link_state, checkedAt: item.link_checked_at } } : {}),
     owner: { id: item.owner_id, name: item.owner_name, userName: item.owner_username },
     createdAt: item.created_at,
-    ...(canManage(item, user) ? { status: item.status, statusReason: item.status_reason } : {}),
+    ...(canManage(item, user) ? { status: item.status, statusReason: item.status_reason, updatedAt: item.updated_at } : {}),
   };
 }
 
@@ -212,7 +212,12 @@ function ensureRoom(userId, adding, { userMb, totalMb }) {
 
 const hash = (data) => createHash('sha256').update(data).digest('hex');
 
-/** Refuses a file an administrator removed, as it came (`original`) or without its metadata, and one the user has already. */
+const block = (sha256) => db.prepare('INSERT OR IGNORE INTO content_blocked (sha256) VALUES (?)').run(sha256);
+
+/**
+ * Refuses a file an administrator removed, and one the user has already. `original` is its
+ * other form: an upload as it came, or a linked file without its metadata.
+ */
 function ensureNew(user, { data, original = data }, exceptId = '') {
   const sha256 = hash(data);
   if (db.prepare('SELECT 1 FROM content_blocked WHERE sha256 IN (?, ?)').get(sha256, hash(original))) {
@@ -226,7 +231,7 @@ function ensureNew(user, { data, original = data }, exceptId = '') {
 
 /**
  * Stores a checked file as a draft: its owner fills in the rest with update(). `file`:
- *   type, data, original     what it is, its bytes, and as they arrived
+ *   type, data, original     what it is, its bytes, and its other form (ensureNew)
  *   thumbnail, width, height an image's (images.js)
  *   template, entries        a property pack's (propertyPack.js)
  *   link: { url, tag }       it stays elsewhere: only its thumbnail is stored
@@ -284,7 +289,8 @@ const linksToCheck = () => db.prepare(`SELECT *, COALESCE(link_full_at < datetim
 
 /**
  * The owner's link leads to this file now (addFile's `file`): the same one, maybe from
- * another address, or a new version, which is reviewed like a new upload.
+ * another address, or a new version, which is reviewed like a new upload of its owner's,
+ * also when an admin takes it. The file an admin hid can't come back once it's replaced.
  */
 async function replaceLinked(id, user, file, { storage, review, limits }) {
   const before = getManaged(id, user);
@@ -299,7 +305,10 @@ async function replaceLinked(id, user, file, { storage, review, limits }) {
     const item = getManaged(id, user);
     setLink(id, file.link);
     if (!same) {
-      const status = item.status === 'draft' ? 'draft' : statusAfterEdit({ ...item, status: item.status === 'published' ? 'pending' : item.status }, user, review);
+      if (item.status === 'hidden' && user.is_admin !== 1) block(item.sha256);
+      const status = item.status === 'draft' ? 'draft'
+        : item.status === 'published' ? statusAfterEdit({ ...item, status: 'pending' }, isOwn(item, user) ? user : { id: item.owner_id }, review)
+          : statusAfterEdit(item, user, review);
       db.prepare(`UPDATE content_items SET format = ?, size = ?, thumbnail_size = ?, width = ?, height = ?, sha256 = ?, status = ?,
         updated_at = datetime('now') WHERE id = ?`)
         .run(file.type, file.data.length, file.thumbnail.length, file.width, file.height, sha256, status, id);
@@ -344,12 +353,16 @@ function update(id, user, details, { review }) {
 
 /**
  * An admin's decision: shown or hidden. Closes the item's reports. Showing one makes its
- * owner known (CONTENT_REVIEW=first).
+ * owner known (CONTENT_REVIEW=first). seen: the { sha256, updatedAt } the admin was shown; when
+ * its owner changed it since, it isn't shown to others unseen.
  */
-function setStatus(id, user, status, reason) {
+function setStatus(id, user, status, reason, seen = {}) {
   return db.transaction(() => {
     const item = getManaged(id, user);
     if (item.status === 'draft') throw new ContentError(409, "This is still a draft: its owner hasn't filled in its details.");
+    if (status === 'published' && ((seen.sha256 && seen.sha256 !== item.sha256) || (seen.updatedAt && seen.updatedAt !== item.updated_at))) {
+      throw new ContentError(409, 'Its owner changed this in the meantime. Look at it again first.', 'changed_since');
+    }
     db.prepare(`UPDATE content_items SET status = ?, status_reason = ?, updated_at = datetime('now'),
       approved_at = CASE WHEN ? = 'published' THEN COALESCE(approved_at, datetime('now')) ELSE NULL END WHERE id = ?`)
       .run(status, status === 'hidden' ? reason || null : null, status, id);
@@ -362,11 +375,11 @@ function setStatus(id, user, status, reason) {
  * Deletes an item and its files. block (admins): the same file can't be uploaded again. Nor
  * can one an admin hid, or its owner could bring it back by deleting it first.
  */
-async function remove(id, user, { storage, block = false }) {
+async function remove(id, user, { storage, block: refuseAgain = false }) {
   const item = getManaged(id, user);
-  if (block && user.is_admin !== 1) throw new ContentError(403, 'Only an administrator can do this.');
+  if (refuseAgain && user.is_admin !== 1) throw new ContentError(403, 'Only an administrator can do this.');
   db.transaction(() => {
-    if (block || (item.status === 'hidden' && user.is_admin !== 1)) db.prepare('INSERT OR IGNORE INTO content_blocked (sha256) VALUES (?)').run(item.sha256);
+    if (refuseAgain || (item.status === 'hidden' && user.is_admin !== 1)) block(item.sha256);
     db.prepare('DELETE FROM content_items WHERE id = ?').run(id);
   })();
   await Promise.allSettled([storage.remove(fileKey(item)), storage.remove(thumbnailKey(item))]);

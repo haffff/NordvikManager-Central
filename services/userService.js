@@ -198,6 +198,8 @@ function deleteUser(id) {
     if (!user) throw new UserError(404, 'User not found');
     if (user.is_admin === 1 && adminCount() <= 1) throw new UserError(409, LAST_ADMIN);
     const owned = db.prepare('SELECT id FROM game_sessions WHERE owner_id = ?').all(id).map((r) => r.id);
+    // What an administrator hid can't come back from another account (contentService.remove).
+    db.prepare("INSERT OR IGNORE INTO content_blocked (sha256) SELECT sha256 FROM content_items WHERE owner_id = ? AND status = 'hidden'").run(id);
     db.prepare('DELETE FROM users WHERE id = ?').run(id);
     return new Set(owned);
   })();

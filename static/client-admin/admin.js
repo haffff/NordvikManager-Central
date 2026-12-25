@@ -680,9 +680,13 @@ function showAccount(userName) {
 
 async function showContent(item, button) {
   button.disabled = true;
-  const res = await api('POST', `/api/content/${item.id}/status`, { status: 'published' });
+  const res = await api('POST', `/api/content/${item.id}/status`, { status: 'published', sha256: item.sha256, updatedAt: item.updatedAt });
   button.disabled = false;
-  if (!res.ok) { toast(await errorText(res, 'Failed'), 'err'); return; }
+  if (!res.ok) {
+    toast(await errorText(res, 'Failed'), 'err');
+    if (res.status === 409) refreshContent(); // its owner changed it: shows what it is now
+    return;
+  }
   toast(`"${item.title}" is shared.`, 'ok');
   refreshContent();
 }

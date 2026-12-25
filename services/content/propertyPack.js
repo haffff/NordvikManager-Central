@@ -18,7 +18,9 @@ const RESERVED = ['template_id', 'template_key', 'player_owner'];
 class PackError extends Error {}
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-const isName = (value) => typeof value === 'string' && value.trim() !== '' && value.length <= MAX_NAME;
+// Half of a character pair (\ud800) isn't text: a GM server couldn't read it.
+const isText = (value) => typeof value === 'string' && value.isWellFormed();
+const isName = (value) => isText(value) && value.trim() !== '' && value.length <= MAX_NAME;
 
 function onlyKeys(object, allowed, where) {
   const extra = Object.keys(object).find((key) => !allowed.includes(key));
@@ -54,7 +56,7 @@ function readPack(file) {
     for (const [name, value] of properties) {
       if (!isName(name)) throw new PackError(`${where} (${entry.name}) has a property without a name, or with a name over ${MAX_NAME} characters.`);
       if (RESERVED.includes(name.trim().toLowerCase())) throw new PackError(`${where} (${entry.name}) sets "${name}", which belongs to a game.`);
-      if (typeof value !== 'string') throw new PackError(`${where} (${entry.name}): the value of "${name}" must be text.`);
+      if (!isText(value)) throw new PackError(`${where} (${entry.name}): the value of "${name}" must be text.`);
     }
     return { name: entry.name.trim(), properties: Object.fromEntries(properties) };
   });
