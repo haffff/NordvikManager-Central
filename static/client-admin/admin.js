@@ -76,7 +76,7 @@ function showApp() {
   $('login-screen').style.display = 'none';
   $('app').style.display = 'flex';
   $('header-who').textContent = currentUser ? `Logged in as ${currentUser.userName}` : '';
-  loadUsers(1);
+  loadWaiting().then(() => loadUsers(1));
 }
 
 // ── Login ─────────────────────────────────────────────────────────────────────
@@ -132,6 +132,7 @@ document.querySelectorAll('.tab-btn').forEach((btn) => {
     panel.classList.add('active');
     if (btn.dataset.tab === 'users') loadUsers(1);
     if (btn.dataset.tab === 'invites') loadInvites(1);
+    if (btn.dataset.tab === 'content') openContentTab();
   });
 });
 
@@ -195,6 +196,9 @@ function renderUsers(users, total, page) {
           ${u.admin ? '' : `<button class="btn btn-ghost btn-sm trust-btn" data-id="${escHtml(u.id)}" data-trust="${!isTrusted(u)}">
             ${isTrusted(u) ? 'Block Hosting' : 'Trust'}
           </button>`}
+          ${u.admin || contentUploads === 'off' ? '' : `<button class="btn btn-ghost btn-sm upload-btn" data-id="${escHtml(u.id)}" data-allow="${!mayUpload(u)}">
+            ${mayUpload(u) ? 'Stop Uploads' : 'Allow Uploads'}
+          </button>`}
           <button class="btn btn-ghost btn-sm games-btn" data-id="${escHtml(u.id)}">
             Games (${Number(u.games) || 0})
           </button>
@@ -222,6 +226,9 @@ function renderUsers(users, total, page) {
   });
   tbody.querySelectorAll('.trust-btn').forEach((btn) => {
     btn.addEventListener('click', () => setTrusted(btn.dataset.id, btn.dataset.trust === 'true'));
+  });
+  tbody.querySelectorAll('.upload-btn').forEach((btn) => {
+    btn.addEventListener('click', () => setMayUpload(btn.dataset.id, btn.dataset.allow === 'true'));
   });
   tbody.querySelectorAll('.games-btn').forEach((btn) => {
     btn.addEventListener('click', () => openGamesModal(byId.get(btn.dataset.id)));
@@ -254,6 +261,16 @@ async function setTrusted(id, trusted) {
   loadUsers(userPage);
 }
 
+// Uploading shared content: an admin's decision, else what CONTENT_UPLOADS says for everyone.
+const mayUpload = (u) => u.mayUpload ?? contentUploads === 'public';
+
+async function setMayUpload(id, allow) {
+  const res = await api('POST', '/api/content/setmayupload', { userID: id, mayUpload: allow });
+  if (!res.ok) { toast(await errorText(res, 'Failed'), 'err'); return; }
+  toast(allow ? 'This account may upload content.' : 'This account can no longer upload content.', 'ok');
+  loadUsers(userPage);
+}
+
 // The address in use, then one waiting for its owner to open the mailed link.
 function emailCell(u) {
   const dim = (text) => `<span style="color:var(--text-dim); font-size:.8rem">${text}</span>`;
@@ -281,7 +298,7 @@ async function toggleAdmin(id, currentlyAdmin) {
 }
 
 async function deleteUser(id, name) {
-  if (!confirm(`Delete user "${name}"? Their games go with them. This cannot be undone.`)) return;
+  if (!confirm(`Delete user "${name}"? Their games and shared content go with them. This cannot be undone.`)) return;
   const res = await api('DELETE', `/api/user/deleteuser?userID=${encodeURIComponent(id)}`);
   if (!res.ok) { toast(await errorText(res, 'Failed'), 'err'); return; }
   toast('User deleted.', 'ok');
@@ -545,6 +562,186 @@ async function deleteInvite(key) {
   if (!res.ok) { toast(await errorText(res, 'Failed'), 'err'); return; }
   toast('Invite deleted.', 'ok');
   loadInvites(invitePage);
+}
+
+// ── Shared content ────────────────────────────────────────────────────────────
+// Images people share (/content): reported ones, ones waiting for approval, and the rest.
+
+let contentUploads = 'off'; // CONTENT_UPLOADS
+let contentOptions = null;
+let contentPage = 1;
+let contentRequest = 0;
+const STATUS_BADGE = {
+  draft: '<span class="badge badge-dim">Unfinished</span>',
+  pending: '<span class="badge badge-gold">Waiting</span>',
+  published: '<span class="badge badge-green">Shared</span>',
+  hidden: '<span class="badge badge-red">Hidden</span>',
+};
+
+/** The number on the Content tab: what waits for an administrator. */
+async function loadWaiting() {
+  const res = await api('GET', '/api/content/options').catch(() => null);
+  if (!res?.ok) return;
+  contentOptions = await res.json();
+  contentUploads = contentOptions.uploads;
+  const { reported, pending } = contentOptions.waiting;
+  $('content-waiting').textContent = reported + pending;
+  $('content-waiting').title = `${reported} reported, ${pending} waiting for approval`;
+  $('content-waiting').hidden = !(reported + pending);
+}
+
+/** Opens on what needs a decision first. */
+async function openContentTab() {
+  contentRequest++; // a list still on its way is no longer wanted
+  $('content-list').innerHTML = '<li class="loading">Loading…</li>';
+  await loadWaiting();
+  const { reported = 0, pending = 0 } = contentOptions?.waiting ?? {};
+  $('content-view').value = reported ? 'reports' : pending ? 'pending' : 'all';
+  loadContent(1);
+}
+
+async function loadContent(page) {
+  contentPage = page;
+  const request_ = ++contentRequest;
+  const view = $('content-view').value;
+  const search = $('content-search').value.trim();
+  $('content-search-group').style.display = view === 'reports' ? 'none' : '';
+  $('content-list').innerHTML = '<li class="loading">Loading…</li>';
+  const res = await api('GET', view === 'reports'
+    ? `/api/content/reports?page=${page}`
+    : `/api/content?status=${view}&page=${page}${search ? `&q=${encodeURIComponent(search)}` : ''}`);
+  if (request_ !== contentRequest) return; // another view was chosen meanwhile
+  if (!res.ok) {
+    $('content-list').innerHTML = `<li class="loading">${escHtml(await errorText(res, 'Failed to load.'))}</li>`;
+    $('content-pagination').innerHTML = '';
+    return;
+  }
+  const { data, total, pageSize } = await res.json();
+  if (!data.length && page > 1) { loadContent(page - 1); return; }
+  renderContent(data);
+  renderContentPagination(total, page, pageSize);
+}
+
+const nameOf = (list, key) => contentOptions?.[list].find((x) => x.key === key)?.name ?? key;
+// SQLite's dates are UTC without saying so.
+const fmtUtc = (value) => fmtDate(`${value.replace(' ', 'T')}Z`);
+
+function renderContent(items) {
+  if (!items.length) { $('content-list').innerHTML = '<li class="loading">Nothing here.</li>'; return; }
+  $('content-list').innerHTML = items.map((item) => `
+    <li data-id="${escHtml(item.id)}">
+      <a class="content-thumb" href="/api/content/${escHtml(item.id)}/file" target="_blank" rel="noopener" title="Open full size">
+        <img src="/api/content/${escHtml(item.id)}/thumbnail" alt="${escHtml(item.title ?? 'Untitled')}" loading="lazy" />
+      </a>
+      <div class="content-info">
+        <div><strong>${escHtml(item.title ?? 'Untitled')}</strong> ${STATUS_BADGE[item.status] ?? ''}</div>
+        <div class="game-meta">
+          ${escHtml([item.type, `${item.width} × ${item.height}`, item.licence && nameOf('licences', item.licence), item.author && `by ${item.author}`].filter(Boolean).join(' · '))}
+        </div>
+        <div class="game-meta">
+          Uploaded by <button class="link-btn owner-btn" title="Show this account">${escHtml(item.owner.userName)}</button>, ${fmtUtc(item.createdAt)}
+          ${item.sourceUrl ? `· <a href="${escHtml(item.sourceUrl)}" target="_blank" rel="noopener noreferrer nofollow">Source</a>` : ''}
+        </div>
+        ${item.description ? `<div style="white-space:pre-wrap">${escHtml(item.description)}</div>` : ''}
+        ${item.tags.length ? `<div class="game-meta">Tags: ${escHtml(item.tags.join(', '))}</div>` : ''}
+        ${item.statusReason ? `<div class="game-meta">Hidden because: ${escHtml(item.statusReason)}</div>` : ''}
+        ${item.reports?.length ? `<ul class="content-reports">${item.reports.map((r) => `
+          <li><strong>${escHtml(nameOf('reportReasons', r.reason))}</strong>${r.text ? `<div style="white-space:pre-wrap">${escHtml(r.text)}</div>` : ''}
+            <div class="game-meta">${r.reporter ? escHtml(r.reporter) : 'deleted user'}, ${fmtUtc(r.createdAt)}</div></li>`).join('')}</ul>` : ''}
+        <div class="content-actions">${contentActions(item)}</div>
+      </div>
+    </li>`).join('');
+
+  const byId = new Map(items.map((i) => [i.id, i]));
+  $('content-list').querySelectorAll('li[data-id]').forEach((row) => {
+    const item = byId.get(row.dataset.id);
+    row.querySelector('.owner-btn').addEventListener('click', () => showAccount(item.owner.userName));
+    row.querySelector('.show-btn')?.addEventListener('click', (e) => showContent(item, e.target));
+    row.querySelector('.hide-btn')?.addEventListener('click', () => openContentModal(item, 'hide'));
+    row.querySelector('.delete-btn').addEventListener('click', () => openContentModal(item, 'delete'));
+  });
+}
+
+function contentActions({ status, reports }) {
+  const show = { pending: 'Approve', hidden: 'Show Again', published: reports?.length ? 'Keep' : null }[status];
+  const hide = { pending: 'Hide', published: 'Hide', hidden: reports?.length ? 'Keep Hidden' : null }[status];
+  return [
+    show && `<button class="btn btn-gold btn-sm show-btn">${show}</button>`,
+    hide && `<button class="btn btn-ghost btn-sm hide-btn">${hide}</button>`,
+    '<button class="btn btn-red btn-sm delete-btn">Delete</button>',
+  ].filter(Boolean).join('');
+}
+
+function showAccount(userName) {
+  $('users-search').value = userQuery = userName;
+  document.querySelector('.tab-btn[data-tab="users"]').click();
+}
+
+async function showContent(item, button) {
+  button.disabled = true;
+  const res = await api('POST', `/api/content/${item.id}/status`, { status: 'published' });
+  button.disabled = false;
+  if (!res.ok) { toast(await errorText(res, 'Failed'), 'err'); return; }
+  toast(`"${item.title}" is shared.`, 'ok');
+  refreshContent();
+}
+
+function refreshContent() {
+  loadWaiting();
+  loadContent(contentPage);
+}
+
+let contentTarget = null; // { item, action: 'hide' | 'delete' }
+
+function openContentModal(item, action) {
+  contentTarget = { item, action };
+  const hide = action === 'hide';
+  $('content-modal-title').textContent = `${hide ? 'Hide' : 'Delete'} "${item.title ?? 'Untitled'}"?`;
+  $('content-reason-group').style.display = hide ? '' : 'none';
+  $('content-block-group').style.display = hide ? 'none' : '';
+  $('content-reason').value = '';
+  $('content-block').checked = false;
+  $('content-modal-note').textContent = hide
+    ? 'Others no longer see it. Its owner still does, with the reason.'
+    : 'It is gone for good, for its owner too. Games that already added it keep their copy.';
+  $('content-modal-confirm').textContent = hide ? 'Hide' : 'Delete';
+  $('content-modal-error').textContent = '';
+  $('content-modal').classList.add('open');
+  setTimeout(() => $(hide ? 'content-reason' : 'content-modal-cancel').focus(), 50);
+}
+
+const closeContentModal = () => $('content-modal').classList.remove('open');
+$('content-modal-cancel').addEventListener('click', closeContentModal);
+$('content-modal').addEventListener('click', (e) => { if (e.target === $('content-modal')) closeContentModal(); });
+
+$('content-modal-confirm').addEventListener('click', async () => {
+  const { item, action } = contentTarget;
+  $('content-modal-confirm').disabled = true;
+  const res = action === 'hide'
+    ? await api('POST', `/api/content/${item.id}/status`, { status: 'hidden', reason: $('content-reason').value.trim() })
+    : await api('DELETE', `/api/content/${item.id}${$('content-block').checked ? '?block=true' : ''}`);
+  $('content-modal-confirm').disabled = false;
+  if (!res.ok) { $('content-modal-error').textContent = await errorText(res, 'Failed.'); return; }
+  toast(action === 'hide' ? 'Hidden.' : 'Deleted.', 'ok');
+  closeContentModal();
+  refreshContent();
+});
+
+$('content-view').addEventListener('change', () => loadContent(1));
+let contentSearchTimer;
+$('content-search').addEventListener('input', () => {
+  clearTimeout(contentSearchTimer);
+  contentSearchTimer = setTimeout(() => loadContent(1), 250);
+});
+
+function renderContentPagination(total, page, pageSize) {
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  $('content-pagination').innerHTML =
+    `<button class="btn btn-ghost btn-sm" ${page <= 1 ? 'disabled' : ''} id="cprev">← Prev</button>` +
+    `<span>Page ${page} / ${pages} &nbsp;(${total} total)</span>` +
+    `<button class="btn btn-ghost btn-sm" ${page >= pages ? 'disabled' : ''} id="cnext">Next →</button>`;
+  if (page > 1) $('cprev').addEventListener('click', () => loadContent(page - 1));
+  if (page < pages) $('cnext').addEventListener('click', () => loadContent(page + 1));
 }
 
 // ── Utilities ─────────────────────────────────────────────────────────────────

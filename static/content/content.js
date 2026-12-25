@@ -145,7 +145,7 @@ let listRequest = 0;
 function statusText(item) {
   if (item.status === 'draft') return 'Not shared yet: its details are missing. Unfinished uploads are removed after a day.';
   if (item.status === 'pending') return 'Waiting for an administrator to look at it. Until then only you see it.';
-  if (item.status === 'hidden') return `Hidden by an administrator${item.statusReason ? `: ${item.statusReason}` : '.'}`;
+  if (item.status === 'hidden') return `Hidden from others. ${item.statusReason ?? 'An administrator decided this.'}`;
   return '';
 }
 const STATUS_BADGES = { draft: 'Unfinished', pending: 'Waiting', hidden: 'Hidden' };
@@ -230,7 +230,8 @@ function openItem(item) {
   $('item-description').textContent = item.description ?? '';
   $('item-status').textContent = statusText(item);
   $('item-status').hidden = !$('item-status').textContent;
-  $('item-msg').textContent = '';
+  say($('item-msg'), '');
+  $('report-form').hidden = true;
   $('item-tags').replaceChildren(...item.tags.map((tag) => {
     const button = el('button', { type: 'button', textContent: tag, title: `Search for “${tag}”` });
     button.addEventListener('click', () => {
@@ -252,6 +253,7 @@ function openItem(item) {
   // Only its owner and administrators get an item's status, and only they may change it.
   $('item-edit').hidden = $('item-delete').hidden = !item.status;
   $('item-delete').disabled = false;
+  $('item-report').hidden = !!item.status;
   $('item-open').href = `/api/content/${item.id}/file`;
   $('item-dialog').showModal();
   $('item-dialog').scrollTop = 0;
@@ -266,6 +268,31 @@ $('item-edit').addEventListener('click', () => { location.hash = `#edit=${shown.
 $('item-delete').addEventListener('click', async () => {
   const error = await removeItem(shown, $('item-delete'));
   if (error) say($('item-msg'), error);
+});
+
+$('item-report').addEventListener('click', () => {
+  $('report-form').reset();
+  say($('item-msg'), '');
+  $('report-form').hidden = false;
+  $('item-report').hidden = true;
+  $('report-form').elements.reason.focus();
+});
+$('report-cancel').addEventListener('click', () => {
+  $('report-form').hidden = true;
+  $('item-report').hidden = false;
+  say($('item-msg'), '');
+});
+$('report-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const item = shown;
+  const { reason, text } = $('report-form').elements;
+  if (reason.value === 'other' && !text.value.trim()) { say($('item-msg'), "Say what's wrong with it."); return; }
+  $('report-send').disabled = true;
+  const res = await api('POST', `/${item.id}/report`, { reason: reason.value, text: text.value.trim() });
+  $('report-send').disabled = false;
+  if (shown !== item) return; // another one was opened meanwhile
+  if (res.ok) $('report-form').hidden = true;
+  say($('item-msg'), res.ok ? 'Thank you. An administrator will look at it.' : res.error, res.ok ? 'ok' : 'err');
 });
 
 /** Asks, then deletes. Returns what went wrong, or null. */
@@ -519,6 +546,7 @@ window.addEventListener('beforeunload', (e) => { if (sending) e.preventDefault()
 (async () => {
   if (!await loadOptions()) return;
   form.elements.licence.append(...options.licences.map((l) => el('option', { value: l.key, textContent: l.name })));
+  $('report-form').elements.reason.append(...options.reportReasons.map((r) => el('option', { value: r.key, textContent: r.name })));
   $('loading').hidden = true;
   $('view-content').hidden = false;
   window.addEventListener('hashchange', onHash);

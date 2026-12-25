@@ -120,3 +120,16 @@ CREATE TABLE IF NOT EXISTS content_blocked (
     sha256     TEXT PRIMARY KEY,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- What people report about shared content, one per person and item. An administrator's
+-- decision on the item closes them.
+CREATE TABLE IF NOT EXISTS content_reports (
+    id          TEXT PRIMARY KEY,
+    item_id     TEXT NOT NULL REFERENCES content_items(id) ON DELETE CASCADE,
+    reporter_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    reason      TEXT NOT NULL,
+    text        TEXT,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+    closed_at   TEXT,
+    UNIQUE (item_id, reporter_id)
+);

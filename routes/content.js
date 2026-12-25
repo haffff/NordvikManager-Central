@@ -16,11 +16,12 @@ const logger = require('../logger');
 // /api/content: images users share, for GMs to add to their games. Uploading is two steps:
 // POST the file's bytes (a draft comes back), then its details to /:id/update.
 
-const { ContentError, TYPES, LICENCES } = content;
+const { ContentError, TYPES, LICENCES, REPORT_REASONS } = content;
 const MB = 1024 * 1024;
 const DAY_MS = 86400000;
 const UPLOADS_AT_ONCE = 4; // each holds its file in memory
-const STATUSES = ['draft', 'pending', 'published', 'hidden'];
+const STATUSES = ['draft', 'pending', 'published', 'hidden', 'all'];
+const REPORTS_A_DAY = 20;
 
 /** settings: config.content; storage: services/content/localStorage.js. */
 function createContentRouter({ settings, storage }) {
@@ -63,7 +64,12 @@ function createContentRouter({ settings, storage }) {
       res.json(content.list(req.account, { type, q, tag, status, mine: mine === 'true', page: parsePage(req) }));
     });
 
-  /** What the upload page needs: whether this account may upload, its space, the choices. */
+  // Items with open reports, whatever their state, each with its reports.
+  router.get('/reports', requireAdmin, (req, res) => {
+    res.json(content.list(req.account, { reported: true, page: parsePage(req) }));
+  });
+
+  /** What the pages need: whether this account may upload, its space, the choices; for admins what waits for them. */
   router.get('/options', (req, res) => {
     const refusal = content.uploadRefusal(req.account, settings.uploads);
     res.json({
@@ -74,6 +80,8 @@ function createContentRouter({ settings, storage }) {
       maxFileBytes: settings.maxFileMb * MB,
       types: TYPES,
       licences: LICENCES,
+      reportReasons: REPORT_REASONS,
+      ...(req.account.is_admin === 1 ? { uploads: settings.uploads, waiting: content.waiting() } : {}),
     });
   });
 
@@ -127,17 +135,19 @@ function createContentRouter({ settings, storage }) {
     next();
   }
 
-  const dailyLimit = settings.dailyUploads
+  // Per account; administrators have no limit, and 0 is none for anyone.
+  const perDay = (limit, error) => (limit
     ? rateLimit({
       windowMs: DAY_MS,
-      limit: settings.dailyUploads,
+      limit,
       keyGenerator: (req) => `user:${req.account.id}`,
       skip: (req) => req.account.is_admin === 1,
       standardHeaders: 'draft-7',
       legacyHeaders: false,
-      message: { error: `You can upload ${settings.dailyUploads} files a day. Please try again tomorrow.` },
+      message: { error },
     })
-    : (_req, _res, next) => next();
+    : (_req, _res, next) => next());
+  const dailyLimit = perDay(settings.dailyUploads, `You can upload ${settings.dailyUploads} files a day. Please try again tomorrow.`);
 
   function refuseBusy({ id }) {
     const busy = uploading.has(id) ? 'Another upload of yours is still running. Wait for it to finish.'
@@ -193,6 +203,22 @@ function createContentRouter({ settings, storage }) {
       res.json(content.update(req.params.id, req.account, { title, type, licence, description, author, sourceUrl, tags, mayShare }, settings));
     });
 
+  // ── moderating ────────────────────────────────────────────────────────────
+
+  router.post('/:id/report',
+    perDay(REPORTS_A_DAY, `You can report ${REPORTS_A_DAY} things a day. Please try again tomorrow, or tell this server's administrator.`),
+    [
+      bodyText('reason', { label: 'The reason', max: 20 }).isIn(REPORT_REASONS.map((r) => r.key)).withMessage('Choose one of the listed reasons.'),
+      bodyText('text', { label: 'The explanation', optional: true, max: 1000 }),
+    ],
+    validate,
+    (req, res) => {
+      const { reason, text } = req.body;
+      const { hidden } = content.report(req.params.id, req.account, { reason, text }, settings);
+      logger.info(`[content] ${req.account.username} reported ${req.params.id} (${reason})${hidden ? ': hidden until an administrator decides' : ''}`);
+      res.sendStatus(200);
+    });
+
   router.post('/:id/status', requireAdmin,
     [
       bodyText('status', { max: 20 }).isIn(['published', 'hidden']).withMessage('status is published or hidden.'),
@@ -200,7 +226,9 @@ function createContentRouter({ settings, storage }) {
     ],
     validate,
     (req, res) => {
-      res.json(content.setStatus(req.params.id, req.account, req.body.status, req.body.reason));
+      const item = content.setStatus(req.params.id, req.account, req.body.status, req.body.reason);
+      logger.info(`[content] ${req.account.username} set ${item.id} to ${item.status}`);
+      res.json(item);
     });
 
   router.delete('/:id', [queryText('block', { optional: true, max: 5 })], validate, async (req, res) => {

@@ -17,6 +17,12 @@ const LICENCES = [
   { key: 'cc-by-nc-4.0', name: 'CC BY-NC 4.0', needsAuthor: true },
   { key: 'own-free-use', name: 'My own work, free to use in games here', needsAuthor: false },
 ];
+const REPORT_REASONS = [
+  { key: 'copyright', name: "It's someone's work, shared without permission" },
+  { key: 'details', name: 'The author, licence or description is wrong' },
+  { key: 'unsuitable', name: "It's offensive or unsuitable" },
+  { key: 'other', name: 'Something else' },
+];
 const PAGE_SIZE = 24;
 const MB = 1024 * 1024;
 const HOUR_MS = 3600000;
@@ -57,7 +63,7 @@ function uploadRefusal(user, uploads) {
 const fileKey = (item) => `${item.id}.${item.format}`;
 const thumbnailKey = (item) => `${item.id}.thumb.webp`;
 
-const findRow = (id) => db.prepare(`SELECT c.*, COALESCE(u.nickname, u.username) AS owner_name
+const findRow = (id) => db.prepare(`SELECT c.*, COALESCE(u.nickname, u.username) AS owner_name, u.username AS owner_username
   FROM content_items c JOIN users u ON u.id = c.owner_id WHERE c.id = ?`).get(id);
 const tagsOf = (id) => db.prepare('SELECT tag FROM content_tags WHERE item_id = ? ORDER BY tag').all(id).map((r) => r.tag);
 
@@ -80,7 +86,7 @@ function toDto(item, user) {
     width: item.width,
     height: item.height,
     sha256: item.sha256,
-    owner: { id: item.owner_id, name: item.owner_name },
+    owner: { id: item.owner_id, name: item.owner_name, userName: item.owner_username },
     createdAt: item.created_at,
     ...(canManage(item, user) ? { status: item.status, statusReason: item.status_reason } : {}),
   };
@@ -102,10 +108,11 @@ function getManaged(id, user) {
 }
 
 /**
- * A page of items, newest first. status: 'published' for everyone; another one with `mine`,
- * or for an admin. `mine` alone lists the user's own whatever their state.
+ * A page of items, newest first. status: 'published' for everyone; another one, or 'all',
+ * with `mine`, or for an admin. `mine` alone lists the user's own whatever their state.
+ * reported (admins): only those with open reports, which come along, whatever their state.
  */
-function list(user, { type, q, tag, mine = false, status, page = 1 }) {
+function list(user, { type, q, tag, mine = false, status, reported = false, page = 1 }) {
   if (status && status !== 'published' && !mine && user.is_admin !== 1) {
     throw new ContentError(403, 'Only an administrator can list these.');
   }
@@ -113,7 +120,8 @@ function list(user, { type, q, tag, mine = false, status, page = 1 }) {
   const args = [];
   const add = (sql, ...values) => { where.push(sql); args.push(...values); };
   if (mine) add('c.owner_id = ?', user.id);
-  if (status || !mine) add('c.status = ?', status || 'published');
+  if (reported) add('EXISTS (SELECT 1 FROM content_reports r WHERE r.item_id = c.id AND r.closed_at IS NULL)');
+  else if (status !== 'all' && (status || !mine)) add('c.status = ?', status || 'published');
   if (type) add('c.type = ?', type);
   if (tag) add('EXISTS (SELECT 1 FROM content_tags t WHERE t.item_id = c.id AND t.tag = ?)', tag.toLowerCase());
   for (const word of (q || '').split(/\s+/).filter(Boolean)) {
@@ -123,9 +131,47 @@ function list(user, { type, q, tag, mine = false, status, page = 1 }) {
   }
   const from = `FROM content_items c JOIN users u ON u.id = c.owner_id WHERE ${where.join(' AND ') || '1'}`;
   const total = db.prepare(`SELECT COUNT(*) AS n ${from}`).get(...args).n;
-  const rows = db.prepare(`SELECT c.*, COALESCE(u.nickname, u.username) AS owner_name ${from}
+  const rows = db.prepare(`SELECT c.*, COALESCE(u.nickname, u.username) AS owner_name, u.username AS owner_username ${from}
     ORDER BY c.created_at DESC, c.rowid DESC LIMIT ? OFFSET ?`).all(...args, PAGE_SIZE, (page - 1) * PAGE_SIZE);
-  return { data: rows.map((r) => toDto(r, user)), page, total, count: rows.length, pageSize: PAGE_SIZE };
+  const data = rows.map((r) => (reported ? { ...toDto(r, user), reports: openReports(r.id) } : toDto(r, user)));
+  return { data, page, total, count: rows.length, pageSize: PAGE_SIZE };
+}
+
+// ── reports ─────────────────────────────────────────────────────────────────
+
+const openReports = (itemId) => db.prepare(`SELECT r.reason, r.text, r.created_at AS createdAt, u.username AS reporter
+  FROM content_reports r LEFT JOIN users u ON u.id = r.reporter_id
+  WHERE r.item_id = ? AND r.closed_at IS NULL ORDER BY r.created_at, r.rowid`).all(itemId);
+
+/**
+ * Reports an item to the administrators. With `autoHide` open reports it's hidden until one
+ * decides (0: never). A person reports an item once, also after an administrator kept it:
+ * the same few people can't hide it again and again.
+ */
+function report(id, user, { reason, text }, { autoHide = 0 }) {
+  return db.transaction(() => {
+    const item = getVisible(id, user);
+    if (isOwn(item, user)) throw new ContentError(400, 'This is your own: you can edit or delete it yourself.');
+    if (item.status !== 'published') throw new ContentError(409, "This isn't shared at the moment.");
+    if (reason === 'other' && !text) throw new ContentError(400, "Say what's wrong with it.");
+    const { changes } = db.prepare('INSERT OR IGNORE INTO content_reports (id, item_id, reporter_id, reason, text) VALUES (?, ?, ?, ?, ?)')
+      .run(randomUUID(), id, user.id, reason, text || null);
+    if (!changes) throw new ContentError(409, 'You already reported this.', 'reported');
+    const hide = autoHide > 0 && openReports(id).length >= autoHide;
+    if (hide) {
+      db.prepare("UPDATE content_items SET status = 'hidden', status_reason = ?, updated_at = datetime('now') WHERE id = ?")
+        .run('Several people reported it. An administrator will look at it.', id);
+    }
+    return { hidden: hide };
+  })();
+}
+
+/** What waits for an administrator. */
+function waiting() {
+  return {
+    reported: db.prepare('SELECT COUNT(DISTINCT item_id) AS n FROM content_reports WHERE closed_at IS NULL').get().n,
+    pending: db.prepare("SELECT COUNT(*) AS n FROM content_items WHERE status = 'pending'").get().n,
+  };
 }
 
 // ── space ───────────────────────────────────────────────────────────────────
@@ -205,14 +251,20 @@ function update(id, user, details, { review }) {
   })();
 }
 
-/** An admin shows or hides an item. The first one shown makes its owner known (CONTENT_REVIEW=first). */
+/**
+ * An admin's decision: shown or hidden. Closes the item's reports. Showing one makes its
+ * owner known (CONTENT_REVIEW=first).
+ */
 function setStatus(id, user, status, reason) {
-  const item = getManaged(id, user);
-  if (item.status === 'draft') throw new ContentError(409, "This is still a draft: its owner hasn't filled in its details.");
-  db.prepare(`UPDATE content_items SET status = ?, status_reason = ?, updated_at = datetime('now'),
-    approved_at = CASE WHEN ? = 'published' THEN COALESCE(approved_at, datetime('now')) ELSE NULL END WHERE id = ?`)
-    .run(status, status === 'hidden' ? reason || null : null, status, id);
-  return toDto(findRow(id), user);
+  return db.transaction(() => {
+    const item = getManaged(id, user);
+    if (item.status === 'draft') throw new ContentError(409, "This is still a draft: its owner hasn't filled in its details.");
+    db.prepare(`UPDATE content_items SET status = ?, status_reason = ?, updated_at = datetime('now'),
+      approved_at = CASE WHEN ? = 'published' THEN COALESCE(approved_at, datetime('now')) ELSE NULL END WHERE id = ?`)
+      .run(status, status === 'hidden' ? reason || null : null, status, id);
+    db.prepare("UPDATE content_reports SET closed_at = datetime('now') WHERE item_id = ? AND closed_at IS NULL").run(id);
+    return toDto(findRow(id), user);
+  })();
 }
 
 /**
@@ -254,7 +306,7 @@ async function sweep(storage, now = Date.now()) {
 }
 
 module.exports = {
-  ContentError, TYPES, LICENCES, PAGE_SIZE,
+  ContentError, TYPES, LICENCES, REPORT_REASONS, PAGE_SIZE,
   mayBrowse, uploadRefusal, getVisible, toDto, list, usedBy, ensureRoom,
-  addImage, update, setStatus, remove, setMayUpload, sweep, fileKey, thumbnailKey,
+  addImage, update, report, waiting, setStatus, remove, setMayUpload, sweep, fileKey, thumbnailKey,
 };

@@ -101,7 +101,7 @@ function baselineBody() {
     token: 'no-such-token', refreshToken: 'no-such-token', refreshMode: 'cookie', sessionId: gameId, gameID: gameId,
     name: 'A game', summary: 'Short', description: 'Long', image: 'data:image/png;base64,AAAA', passwordRequired: false,
     isPublic: false, title: 'A map', type: 'map', licence: 'cc0', author: 'Me', sourceUrl: 'https://example.com', tags: ['cave'],
-    mayShare: true, status: 'hidden', reason: 'Why', mayUpload: true,
+    mayShare: true, text: 'More', status: 'hidden', reason: 'Why', mayUpload: true,
   };
 }
 

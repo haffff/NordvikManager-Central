@@ -71,6 +71,9 @@ progress::-moz-progress-bar { background: var(--ember); }
 .tags button { font: inherit; font-size: .85rem; color: var(--moon); background: none; border: 1px solid var(--sky-3); padding: 4px 10px; cursor: pointer; }
 .tags button:hover { border-color: var(--moon-dim); }
 
+.report { border-top: 1px solid var(--sky-3); padding-top: 14px; }
+.report h3 { font: 600 1rem var(--font-body); color: var(--moon); }
+
 @media (max-width: 520px) {
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 }

@@ -201,7 +201,7 @@ const spec = {
           { name: 'q', in: 'query', description: 'Words in the title, author or tags', schema: { type: 'string' } },
           { name: 'tag', in: 'query', schema: { type: 'string' } },
           { name: 'mine', in: 'query', schema: { type: 'boolean' } },
-          { name: 'status', in: 'query', schema: { type: 'string', enum: ['draft', 'pending', 'published', 'hidden'] } },
+          { name: 'status', in: 'query', schema: { type: 'string', enum: ['draft', 'pending', 'published', 'hidden', 'all'] } },
           { name: 'page', in: 'query', schema: { type: 'integer' } },
         ],
         responses: { 200: { description: '{ data: [item], page, total, count, pageSize }' }, 403: { description: 'Not a trusted account' } },
@@ -226,7 +226,28 @@ const spec = {
       get: {
         tags: ['Content'],
         summary: 'Whether this account may upload, its space, the types and licences',
-        responses: { 200: { description: '{ mayUpload, reason, usedBytes, quotaBytes, maxFileBytes, types, licences: [{ key, name, needsAuthor }] }' } },
+        responses: { 200: { description: '{ mayUpload, reason, usedBytes, quotaBytes, maxFileBytes, types, licences: [{ key, name, needsAuthor }], reportReasons: [{ key, name }] } and, for administrators, uploads (CONTENT_UPLOADS) and waiting: { reported, pending }' } },
+      },
+    },
+    '/api/content/reports': {
+      get: {
+        tags: ['Content'],
+        summary: 'Items with open reports, whatever their state (admin)',
+        parameters: [{ name: 'page', in: 'query', schema: { type: 'integer' } }],
+        responses: { 200: { description: '{ data: [item with reports: [{ reason, text, createdAt, reporter }]], page, total, count, pageSize }' } },
+      },
+    },
+    '/api/content/{id}/report': {
+      post: {
+        tags: ['Content'],
+        summary: 'Report an item to the administrators',
+        description: 'Once per person and item, 20 a day. After CONTENT_AUTO_HIDE_REPORTS reports the item is hidden until an administrator decides.',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['reason'], properties: {
+          reason: { type: 'string', enum: ['copyright', 'details', 'unsuitable', 'other'] },
+          text: { type: 'string', maxLength: 1000, description: 'Required with the reason other' },
+        } } } } },
+        responses: { 200: { description: 'Reported' }, 400: { description: 'Your own item, or no explanation' }, 409: { description: 'Already reported by you, or not shared' } },
       },
     },
     '/api/content/setmayupload': {
@@ -242,7 +263,7 @@ const spec = {
         tags: ['Content'],
         summary: 'One item',
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
-        responses: { 200: { description: '{ id, type, title, description, tags, licence, author, sourceUrl, format, size, width, height, sha256, owner: { id, name }, createdAt } and, for its owner and administrators, status and statusReason' }, 404: { description: 'No such item, or not shared' } },
+        responses: { 200: { description: '{ id, type, title, description, tags, licence, author, sourceUrl, format, size, width, height, sha256, owner: { id, name, userName }, createdAt } and, for its owner and administrators, status and statusReason' }, 404: { description: 'No such item, or not shared' } },
       },
       delete: {
         tags: ['Content'],
@@ -292,7 +313,7 @@ const spec = {
     '/api/content/{id}/status': {
       post: {
         tags: ['Content'],
-        summary: 'Show or hide an item (admin)',
+        summary: 'Show or hide an item, closing its reports (admin)',
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['status'], properties: { status: { type: 'string', enum: ['published', 'hidden'] }, reason: { type: 'string', maxLength: 500 } } } } } },
         responses: { 200: { description: 'The item' }, 409: { description: 'Still a draft' } },

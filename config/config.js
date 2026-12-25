@@ -150,6 +150,8 @@ const config = Object.freeze({
     userMb: amount('CONTENT_USER_MB', 100),
     totalMb: amount('CONTENT_TOTAL_MB', 5000),
     dailyUploads: amount('CONTENT_DAILY_UPLOADS', 30),
+    // An item is hidden until an admin decides once this many people reported it; 0 = never.
+    autoHide: amount('CONTENT_AUTO_HIDE_REPORTS', 3),
   }),
 
   // Whether registering needs an invite. Read on every call: the tests switch NO_INVITATION

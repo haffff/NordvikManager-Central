@@ -210,6 +210,49 @@ test("a hidden image stays hidden when edited, and can't be brought back by dele
   assert.equal((await upload(ann, file)).body.code, 'blocked');
 });
 
+test('reports: once per person, hidden at the limit, closed by an administrator', async () => {
+  const { call, share } = await open({ autoHide: 2 });
+  const { id } = (await share(ann)).body;
+  const report = (user, body = { reason: 'copyright', text: 'From my book' }) => call(user, 'POST', `/${id}/report`, body);
+  assert.match((await report(ann)).body.error, /your own/);
+  assert.equal((await report(bob, { reason: 'nonsense' })).status, 400);
+  assert.match((await report(bob, { reason: 'other' })).body.error, /Say what's wrong/);
+  assert.equal((await report(bob)).status, 200);
+  assert.equal((await report(bob)).body.code, 'reported');
+  assert.equal((await call(bob, 'GET', '/reports')).status, 403);
+  assert.equal((await call(bob, 'GET', '/options')).body.waiting, undefined);
+  assert.deepEqual((await call(admin, 'GET', '/options')).body.waiting, { reported: 1, pending: 0 });
+  const [reported] = (await call(admin, 'GET', '/reports')).body.data;
+  assert.equal(reported.id, id);
+  assert.deepEqual(reported.reports.map((r) => [r.reporter, r.reason, r.text]), [[bob.username, 'copyright', 'From my book']]);
+
+  // Kept: it takes that many new reports to hide it, not one more.
+  await call(admin, 'POST', `/${id}/status`, { status: 'published' });
+  assert.equal((await call(admin, 'GET', '/reports')).body.total, 0);
+  assert.equal((await report(bob)).status, 409, 'not again by the same person');
+  const others = [];
+  for (const name of ['cid', 'dee']) { const u = await createUser(`${name}_${n}`); set(u, 'trusted', 1); others.push(u); }
+  await report(others[0], { reason: 'unsuitable' });
+  assert.equal((await call(bob, 'GET', `/${id}`)).status, 200);
+  await report(others[1], { reason: 'unsuitable' });
+  assert.equal((await call(bob, 'GET', `/${id}/file`)).status, 404);
+  assert.match((await call(ann, 'GET', `/${id}`)).body.statusReason, /Several people reported/);
+  assert.equal((await call(ann, 'POST', `/${id}/update`, DETAILS)).body.status, 'hidden');
+  userService.deleteUser(others[1].id);
+  assert.deepEqual((await call(admin, 'GET', '/reports')).body.data[0].reports.map((r) => r.reporter), [others[0].username, null]);
+});
+
+test('an administrator lists everything, or one state', async () => {
+  const { call, share, upload } = await open();
+  const a = (await share(ann)).body;
+  await upload(ann);
+  await call(admin, 'POST', `/${a.id}/status`, { status: 'hidden' });
+  await share(bob);
+  const total = async (user, status) => { const r = await call(user, 'GET', `/?status=${status}`); return r.body.total ?? r.status; };
+  assert.deepEqual([await total(admin, 'all'), await total(admin, 'hidden'), await total(admin, 'published')], [3, 1, 1]);
+  assert.equal(await total(bob, 'all'), 403);
+});
+
 test('deleting: by the owner or an admin, with the files; an admin can block the file for good', async () => {
   const { call, share, upload } = await open();
   const own = (await share(ann)).body;

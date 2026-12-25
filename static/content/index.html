@@ -148,8 +148,22 @@
     <p class="item__description" id="item-description"></p>
     <ul class="tags" id="item-tags" aria-label="Tags"></ul>
     <dl class="facts" id="item-facts"></dl>
-    <p class="msg err" id="item-msg" role="alert"></p>
+    <form class="form report" id="report-form" novalidate hidden>
+      <h3>Report this image</h3>
+      <label>What's wrong with it?
+        <select name="reason"></select>
+      </label>
+      <label>Tell the administrator more
+        <textarea name="text" rows="3" maxlength="1000"></textarea>
+      </label>
+      <div class="actions">
+        <button class="btn" type="submit" id="report-send">Send report</button>
+        <button class="btn btn--ghost" type="button" id="report-cancel">Cancel</button>
+      </div>
+    </form>
+    <p class="msg" id="item-msg" role="alert"></p>
     <div class="dialog__actions">
+      <button class="btn btn--ghost" type="button" id="item-report">Report</button>
       <button class="btn btn--danger" type="button" id="item-delete">Delete</button>
       <button class="btn" type="button" id="item-edit">Edit</button>
       <a class="btn" id="item-open" target="_blank" rel="noopener">Full size</a>
