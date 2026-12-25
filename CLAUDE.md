@@ -40,6 +40,7 @@ index.js
       /api/user/*    → routes/user/ (session.js, account.js, admin.js; users SQL in services/userService.js)
       /api/gamelist/* → routes/gamelist.js
       /webrtc/*      → routes/webrtc.js
+      /api/content/* → routes/content.js (shared images; services/content/)
   → signaling/signalingServer.js   (Socket.io, same HTTP server)
 ```
 
@@ -78,6 +79,13 @@ After connecting, a client must emit `authenticate { token, sessionId, role }` (
 **Email confirmation** (`services/emailConfirmation.js`): on whenever mail is set up. An address someone enters waits in `users.pending_email` until its owner presses Confirm on `/profile/confirm#token=` (48 hours, newest link only); then it becomes `users.email` with `email_confirmed_at`. Only `users.email` gets reset mails and counts as taken; one saved before this existed stays in use unconfirmed, and goes to whoever confirms it. An admin's edits and opening a reset link count as confirming. `mails_sent` caps the mails: 3 a day per address, `CONFIRM_MAILS_DAILY_LIMIT` in all. Without mail, addresses are saved at once.
 
 **Who may run games** (`services/hosting.js`): with `REQUIRE_TRUSTED_GM=true`, creating a game, making one public and TURN for a game need a trusted owner. Trusted: admin, `users.trusted` 1 (an admin's decision, an invite used at registration, or an account older than the column) or a confirmed email. `users.trusted` 0 is an admin's refusal and counts even with the setting off. Joining games never needs it. Always on: `MAX_GAMES_PER_ACCOUNT`, `MAX_NEW_GAMES_PER_DAY` (in memory, not reset by deleting; admins exempt) and covers up to 2 MB (a bigger one is left out with a `warning`, so old games still start). Refusals carry `{ error, code }`; the GM server passes them on. Every registered game counts, running or not: `GET /api/gamelist/registered` lists them (the account page's "Your games", and the admin panel's Games button with `?userId=`), and `POST /api/gamelist/unlink` takes one off Central (owner or admin; 409 `game_running` while its GM is connected). The game itself stays on its GM server, which registers it anew when started, and its players keep their player there (the GM server knows them by account id).
+
+**Shared content** (`/api/content`: `routes/content.js`, `services/content/`; plan in `plans/content-browser.md`): images (map, portrait, token) users offer to other GMs.
+- *Who:* seeing it needs a signed-in, trusted account (`mayBrowse`: as for hosting, even with `REQUIRE_TRUSTED_GM` off). `CONTENT_UPLOADS` says who uploads: `off` (default), `permitted` (`users.may_upload` 1) or `public`; `may_upload` 0 is an admin's no. `CONTENT_REVIEW` (`none`, `first`, `all`) says whose uploads wait for an admin.
+- *Uploading* is two requests: the file's bytes to `POST /api/content` (a draft comes back), then the details to `POST /api/content/:id/update`, which publishes it. The body is read only after every check that doesn't need it, one upload per account and four in all at a time.
+- *The file:* `imageFile.js` tells the type from the bytes and drops metadata without decoding; `images.js` makes the thumbnail with `sharp`, one picture at a time (at most 80 megapixels). `sharp` is loaded on first use, so a host that can't run it only lacks uploads (`npm run check:images`).
+- *Storage:* files are in `CONTENT_DIR` through `localStorage.js`, stored before their row and removed after it. The hourly cleanup (`sweep`) removes files without a row (a deleted account's too) and drafts older than a day.
+- *Admins:* `/:id/status` hides or shows, `DELETE /:id?block=true` also refuses the same file from then on. A hidden file stays refused when its owner deletes it.
 
 **Password recovery** (`POST /api/user/forgotpassword`, `/resetpasswordtoken`): on only when `SMTP_HOST`, `MAIL_FROM` and `PUBLIC_URL` are set (`/api/meta` `passwordRecovery`). Forgot answers the same for any account and mails after answering (`services/mailer.js`, nodemailer). Tokens are random, stored as sha256 in `password_resets`, valid an hour, once; a newer one, and any change of the password or email (`userService`), voids older ones; using one ends every session and forgets the address's failed logins (`routes/user/limits.js`). `mailer.check()` signs in to the SMTP server at startup and logs the result.
 

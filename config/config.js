@@ -12,6 +12,22 @@ for (const key of required) {
   }
 }
 
+/** One of `values`; anything else stops the start, rather than guessing what was meant. */
+function oneOf(key, values, fallback) {
+  const value = process.env[key]?.trim().toLowerCase() || fallback;
+  if (!values.includes(value)) throw new Error(`${key} is "${value}": it must be one of ${values.join(', ')}.`);
+  return value;
+}
+
+/** A number of 0 or more, with 0 as "no limit" where the setting says so. */
+function amount(key, fallback) {
+  const value = Number(process.env[key]?.trim() || fallback);
+  if (!Number.isFinite(value) || value < 0) throw new Error(`${key} must be a number, 0 or more.`);
+  return value;
+}
+
+const contentUploads = oneOf('CONTENT_UPLOADS', ['off', 'permitted', 'public'], 'off');
+
 function splitList(value) {
   return (value || '').split(',').map((s) => s.trim()).filter(Boolean);
 }
@@ -121,6 +137,20 @@ const config = Object.freeze({
   // Confirmation mails in 24 hours, all accounts together (services/emailConfirmation.js); 0 = no cap.
   confirmMailsDailyLimit: parseInt(process.env.CONFIRM_MAILS_DAILY_LIMIT ?? '200', 10) || 0,
   publicUrl: (process.env.PUBLIC_URL || '').replace(/\/+$/, '') || null,
+
+  // Shared content (routes/content.js, services/content/): images users offer to other GMs.
+  content: Object.freeze({
+    // Who may upload: nobody, accounts an admin allowed, or every trusted account.
+    uploads: contentUploads,
+    // Whose uploads an admin looks at before others see them: nobody's, those of accounts
+    // with nothing approved yet, or all.
+    review: oneOf('CONTENT_REVIEW', ['none', 'first', 'all'], contentUploads === 'public' ? 'first' : 'none'),
+    dir: path.resolve(__dirname, '..', process.env.CONTENT_DIR || 'data/content'),
+    maxFileMb: amount('CONTENT_MAX_FILE_MB', 25) || 25,
+    userMb: amount('CONTENT_USER_MB', 100),
+    totalMb: amount('CONTENT_TOTAL_MB', 5000),
+    dailyUploads: amount('CONTENT_DAILY_UPLOADS', 30),
+  }),
 
   // Whether registering needs an invite. Read on every call: the tests switch NO_INVITATION
   // while running.

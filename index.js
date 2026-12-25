@@ -19,6 +19,7 @@ const { applyRequestLimits } = require('./middleware/requestLimits');
 const { startCleanup } = require('./services/cleanupService');
 const logger = require('./logger');
 const mailer = require('./services/mailer');
+const { imagesProblem } = require('./services/content/images');
 
 // Run DB migrations before anything else
 runMigration();
@@ -91,6 +92,13 @@ server.listen(config.port, () => {
   startCleanup();
   // Says in the log whether mail can be sent, or what it misses.
   mailer.check();
+  // Shared content needs image processing, which not every host can run.
+  if (config.content.uploads !== 'off') {
+    imagesProblem().then((problem) => {
+      if (problem) logger.error(`[content] uploads won't work, images can't be processed here: ${problem}`);
+      else logger.info(`[content] uploads: ${config.content.uploads}, review: ${config.content.review}, files in ${config.content.dir}`);
+    });
+  }
 });
 
 module.exports = { app, server };

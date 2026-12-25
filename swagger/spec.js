@@ -190,6 +190,115 @@ const spec = {
       },
     },
 
+    // ── CONTENT ────────────────────────────────────────────────────────
+    '/api/content': {
+      get: {
+        tags: ['Content'],
+        summary: 'Shared images, newest first',
+        description: 'For signed-in, trusted accounts (403 `not_trusted` otherwise). `status` other than published: with `mine=true`, or for administrators.',
+        parameters: [
+          { name: 'type', in: 'query', schema: { type: 'string', enum: ['map', 'portrait', 'token'] } },
+          { name: 'q', in: 'query', description: 'Words in the title, author or tags', schema: { type: 'string' } },
+          { name: 'tag', in: 'query', schema: { type: 'string' } },
+          { name: 'mine', in: 'query', schema: { type: 'boolean' } },
+          { name: 'status', in: 'query', schema: { type: 'string', enum: ['draft', 'pending', 'published', 'hidden'] } },
+          { name: 'page', in: 'query', schema: { type: 'integer' } },
+        ],
+        responses: { 200: { description: '{ data: [item], page, total, count }' }, 403: { description: 'Not a trusted account' } },
+      },
+      post: {
+        tags: ['Content'],
+        summary: 'Upload an image (its bytes are the body)',
+        description: 'Answers with a draft that only its owner sees; POST its details to /api/content/{id}/update to share it. Refusals carry a `code`: uploads_off, not_permitted, uploads_blocked, too_big, bad_image, duplicate, blocked, user_full, server_full, busy, no_images.',
+        requestBody: { required: true, content: { 'image/*': { schema: { type: 'string', format: 'binary' } } } },
+        responses: {
+          201: { description: 'The draft' },
+          400: { description: "Not a still PNG, JPEG or WebP, or it's damaged" },
+          403: { description: 'This account may not upload, or an administrator removed this image' },
+          409: { description: 'Already uploaded, or no room left' },
+          413: { description: 'Over CONTENT_MAX_FILE_MB' },
+          429: { description: 'Over CONTENT_DAILY_UPLOADS' },
+          503: { description: "Another upload is running, or the server can't process images" },
+        },
+      },
+    },
+    '/api/content/options': {
+      get: {
+        tags: ['Content'],
+        summary: 'Whether this account may upload, its space, the types and licences',
+        responses: { 200: { description: '{ mayUpload, reason, usedBytes, quotaBytes, maxFileBytes, types, licences: [{ key, name, needsAuthor }] }' } },
+      },
+    },
+    '/api/content/setmayupload': {
+      post: {
+        tags: ['Content'],
+        summary: 'Allow or stop an account uploading (admin)',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['userID', 'mayUpload'], properties: { userID: { type: 'string' }, mayUpload: { type: 'boolean' } } } } } },
+        responses: { 200: { description: 'Saved' }, 404: { description: 'No such user' } },
+      },
+    },
+    '/api/content/{id}': {
+      get: {
+        tags: ['Content'],
+        summary: 'One item',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { 200: { description: '{ id, type, title, description, tags, licence, author, sourceUrl, format, size, width, height, sha256, owner: { id, name }, createdAt } and, for its owner and administrators, status and statusReason' }, 404: { description: 'No such item, or not shared' } },
+      },
+      delete: {
+        tags: ['Content'],
+        summary: 'Delete an item and its files (its owner or an admin)',
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'block', in: 'query', description: "Admins: the same file can't be uploaded again", schema: { type: 'boolean' } },
+        ],
+        responses: { 200: { description: 'Deleted' }, 403: { description: 'Not yours' } },
+      },
+    },
+    '/api/content/{id}/file': {
+      get: {
+        tags: ['Content'],
+        summary: 'The image',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { 200: { description: 'image/png, image/jpeg or image/webp' }, 304: { description: 'Unchanged (If-None-Match)' }, 404: { description: 'No such item, or not shared' } },
+      },
+    },
+    '/api/content/{id}/thumbnail': {
+      get: {
+        tags: ['Content'],
+        summary: 'A WebP preview, at most 480 px a side',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { 200: { description: 'image/webp' }, 304: { description: 'Unchanged (If-None-Match)' }, 404: { description: 'No such item, or not shared' } },
+      },
+    },
+    '/api/content/{id}/update': {
+      post: {
+        tags: ['Content'],
+        summary: 'Set the details (its owner or an admin); shares a draft',
+        description: 'Sends all details each time. A draft needs mayShare: true, and becomes published, or pending when CONTENT_REVIEW asks for a look first.',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['title', 'type', 'licence'], properties: {
+          title: { type: 'string', maxLength: 100 },
+          type: { type: 'string', enum: ['map', 'portrait', 'token'] },
+          licence: { type: 'string', enum: ['cc0', 'cc-by-4.0', 'cc-by-sa-4.0', 'cc-by-nc-4.0', 'own-free-use'] },
+          author: { type: 'string', maxLength: 100, description: 'Required by the CC BY licences' },
+          description: { type: 'string', maxLength: 2000 },
+          sourceUrl: { type: 'string', maxLength: 500 },
+          tags: { type: 'array', maxItems: 10, items: { type: 'string', maxLength: 30 } },
+          mayShare: { type: 'boolean' },
+        } } } } },
+        responses: { 200: { description: 'The item' }, 400: { description: 'A detail is missing or not valid' }, 403: { description: 'Not yours' } },
+      },
+    },
+    '/api/content/{id}/status': {
+      post: {
+        tags: ['Content'],
+        summary: 'Show or hide an item (admin)',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['status'], properties: { status: { type: 'string', enum: ['published', 'hidden'] }, reason: { type: 'string', maxLength: 500 } } } } } },
+        responses: { 200: { description: 'The item' }, 409: { description: 'Still a draft' } },
+      },
+    },
+
     // ── AUTH ───────────────────────────────────────────────────────────
     '/api/user/login': {
       post: {

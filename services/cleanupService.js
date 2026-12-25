@@ -5,6 +5,8 @@ const config = require('../config/config');
 const signaling = require('./signalingService');
 const logger = require('../logger');
 const emailConfirmation = require('./emailConfirmation');
+const { sweep } = require('./content/contentService');
+const { createLocalStorage } = require('./content/localStorage');
 
 const DAY_MS = 86400000;
 const CLEANUP_INTERVAL_MS = 3600000;
@@ -80,6 +82,9 @@ function startCleanup({ intervalMs = CLEANUP_INTERVAL_MS } = {}) {
     } catch (err) {
       logger.error(`[cleanup] failed: ${err.message}`);
     }
+    sweep(createLocalStorage(config.content.dir))
+      .then(({ drafts, files }) => { if (drafts || files) logger.info(`[cleanup] shared content: removed ${drafts} unfinished uploads, ${files} unused files`); })
+      .catch((err) => logger.error(`[cleanup] shared content failed: ${err.message}`));
   };
   tick();
   const timer = setInterval(tick, intervalMs);
