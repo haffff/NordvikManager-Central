@@ -138,6 +138,8 @@ onSubmit($('login-form'), async ({ UserName, password }) => {
   const res = await request('POST', 'login', { UserName: UserName.trim(), password, refreshMode: 'cookie' });
   if (!res.ok) { say(form, await errorText(res, 'Sign in failed.')); return; }
   form.reset();
+  // Sent here to sign in by the shared content page: back to it.
+  if (new URLSearchParams(location.search).get('next') === 'content') { location.replace('/content'); return; }
   await showAccount();
 });
 
@@ -238,6 +240,7 @@ async function showAccount() {
   renderAccount();
   show('view-account');
   loadGames();
+  fetch('/api/meta').then((r) => r.json()).then((meta) => { $('nav-content').hidden = (meta.contentUploads ?? 'off') === 'off'; }).catch(() => {});
 }
 
 // ── Your games ────────────────────────────────────────────────────────────────

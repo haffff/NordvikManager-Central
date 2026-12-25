@@ -198,6 +198,8 @@ function deleteUser(id) {
     if (!user) throw new UserError(404, 'User not found');
     if (user.is_admin === 1 && adminCount() <= 1) throw new UserError(409, LAST_ADMIN);
     const owned = db.prepare('SELECT id FROM game_sessions WHERE owner_id = ?').all(id).map((r) => r.id);
+    // What an administrator hid can't come back from another account (contentService.remove).
+    db.prepare("INSERT OR IGNORE INTO content_blocked (sha256) SELECT sha256 FROM content_items WHERE owner_id = ? AND status = 'hidden'").run(id);
     db.prepare('DELETE FROM users WHERE id = ?').run(id);
     return new Set(owned);
   })();
@@ -213,7 +215,7 @@ function list(page = 1, q = '') {
   const total = db.prepare(`SELECT COUNT(*) AS count FROM users ${filter}`).get(...filterArgs).count;
   const rows = db
     .prepare(
-      `SELECT id, username, email, email_confirmed_at, pending_email, is_admin, trusted, nickname, avatar_url, created_at,
+      `SELECT id, username, email, email_confirmed_at, pending_email, is_admin, trusted, may_upload, nickname, avatar_url, created_at,
               (SELECT COUNT(*) FROM game_sessions gs WHERE gs.owner_id = users.id) AS games
        FROM users ${filter} ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?`
     )
@@ -233,6 +235,7 @@ function toAdminListItem(u) {
     pendingEmail: u.pending_email ?? null,
     admin: u.is_admin === 1,
     trusted: u.trusted === null ? null : u.trusted === 1,
+    mayUpload: u.may_upload == null ? null : u.may_upload === 1,
     nickname: u.nickname,
     avatarUrl: u.avatar_url,
     createdAt: u.created_at,

@@ -12,6 +12,45 @@ for (const key of required) {
   }
 }
 
+/** One of `values`; anything else stops the start, rather than guessing what was meant. */
+function oneOf(key, values, fallback) {
+  const value = process.env[key]?.trim().toLowerCase() || fallback;
+  if (!values.includes(value)) throw new Error(`${key} is "${value}": it must be one of ${values.join(', ')}.`);
+  return value;
+}
+
+/** A number of 0 or more, with 0 as "no limit" where the setting says so. */
+function amount(key, fallback) {
+  const value = Number(process.env[key]?.trim() || fallback);
+  if (!Number.isFinite(value) || value < 0) throw new Error(`${key} must be a number, 0 or more.`);
+  return value;
+}
+
+/** The bucket for shared content; null unless CONTENT_STORAGE is s3, and then complete. */
+function s3Settings() {
+  if (contentStorage !== 's3') return null;
+  const [endpoint, bucket, keyId, secret] = ['CONTENT_S3_ENDPOINT', 'CONTENT_S3_BUCKET', 'CONTENT_S3_KEY_ID', 'CONTENT_S3_SECRET'].map((key) => {
+    const value = process.env[key]?.trim();
+    if (!value) throw new Error(`CONTENT_STORAGE is s3, but ${key} is missing.`);
+    return value;
+  });
+  const url = URL.canParse(endpoint) ? new URL(endpoint) : null;
+  if (!url || !/^https?:$/.test(url.protocol) || url.pathname !== '/' || url.search) {
+    throw new Error('CONTENT_S3_ENDPOINT must be an address like https://<account>.r2.cloudflarestorage.com, without the bucket.');
+  }
+  const prefix = (process.env.CONTENT_S3_PREFIX || '').trim().replace(/^\/+|\/+$/g, '');
+  if (!/^[\w./-]*$/.test(prefix)) throw new Error('CONTENT_S3_PREFIX may have letters, digits and _ - . / only.');
+  return Object.freeze({
+    endpoint: url.origin, bucket, keyId, secret,
+    region: process.env.CONTENT_S3_REGION?.trim() || 'auto',
+    prefix: prefix && `${prefix}/`,
+    links: oneOf('CONTENT_S3_LINKS', ['true', 'false'], 'false') === 'true',
+  });
+}
+
+const contentStorage = oneOf('CONTENT_STORAGE', ['local', 's3'], 'local');
+const contentUploads = oneOf('CONTENT_UPLOADS', ['off', 'permitted', 'public'], 'off');
+
 function splitList(value) {
   return (value || '').split(',').map((s) => s.trim()).filter(Boolean);
 }
@@ -121,6 +160,33 @@ const config = Object.freeze({
   // Confirmation mails in 24 hours, all accounts together (services/emailConfirmation.js); 0 = no cap.
   confirmMailsDailyLimit: parseInt(process.env.CONFIRM_MAILS_DAILY_LIMIT ?? '200', 10) || 0,
   publicUrl: (process.env.PUBLIC_URL || '').replace(/\/+$/, '') || null,
+
+  // Who runs this server and how to reach them (an email or https address), shown to anyone on /terms.
+  operator: Object.freeze({
+    name: process.env.OPERATOR_NAME?.trim() || null,
+    contact: process.env.OPERATOR_CONTACT?.trim() || null,
+  }),
+
+  // Shared content (routes/content.js, services/content/): images and property packs users offer to other GMs.
+  content: Object.freeze({
+    // Who may upload: nobody, accounts an admin allowed, or every trusted account.
+    uploads: contentUploads,
+    // Whose uploads an admin looks at before others see them: nobody's, those of accounts
+    // with nothing approved yet, or all.
+    review: oneOf('CONTENT_REVIEW', ['none', 'first', 'all'], contentUploads === 'public' ? 'first' : 'none'),
+    // Where the files are: in a folder here (dir), or in an S3 bucket.
+    storage: contentStorage,
+    s3: s3Settings(),
+    dir: path.resolve(__dirname, '..', process.env.CONTENT_DIR || 'data/content'),
+    maxFileMb: amount('CONTENT_MAX_FILE_MB', 25) || 25,
+    userMb: amount('CONTENT_USER_MB', 100),
+    totalMb: amount('CONTENT_TOTAL_MB', 5000),
+    // Links to files elsewhere, per account.
+    userLinks: amount('CONTENT_USER_LINKS', 200),
+    dailyUploads: amount('CONTENT_DAILY_UPLOADS', 30),
+    // An item is hidden until an admin decides once this many people reported it; 0 = never.
+    autoHide: amount('CONTENT_AUTO_HIDE_REPORTS', 3),
+  }),
 
   // Whether registering needs an invite. Read on every call: the tests switch NO_INVITATION
   // while running.

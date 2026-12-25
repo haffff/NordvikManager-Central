@@ -48,7 +48,7 @@ Then:
 
 **Updating:** replace the files, run `npm ci --omit=dev`, restart. The database (`data/`), `.env` and `logs/` are never part of the package. The database is migrated at startup.
 
-**Backups:** everything is in one SQLite file, `data/nordvik.db` (`DB_PATH`). Copy it while the server is stopped, or use SQLite's `.backup` while it runs.
+**Backups:** everything but shared content is in one SQLite file, `data/nordvik.db` (`DB_PATH`); shared files are in `data/content/` (`CONTENT_DIR`), or in your S3 bucket. Copy it while the server is stopped, or use SQLite's `.backup` while it runs.
 
 **Behind a reverse proxy** (nginx, LiteSpeed, Apache): set `TRUST_PROXY` to the number of proxies in front (1 by default in production). If it's wrong, every player appears to come from the proxy's address and they all share one set of rate limits. Your own requests should show your public address in the log.
 
@@ -63,6 +63,7 @@ Every setting is in [`.env.example`](.env.example) with a comment. The main grou
 | Who can host | `REQUIRE_TRUSTED_GM`, `MAX_GAMES_PER_ACCOUNT`, `MAX_NEW_GAMES_PER_DAY`, `ALLOW_PUBLIC_GAMES` |
 | Mail (password reset, email confirmation) | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`, `PUBLIC_URL`, `CONFIRM_MAILS_DAILY_LIMIT` |
 | Connecting players | `STUN_SERVERS`; TURN: `TURN_URLS`, `TURN_SECRET`, `TURN_TTL_SECONDS`, `TURN_WINDOW_SECONDS`, `TURN_REQUIRE_SESSION` |
+| Shared content | `CONTENT_UPLOADS` and the other `CONTENT_` settings, `OPERATOR_NAME`, `OPERATOR_CONTACT` (see [the guide](docs-site/documentation/shared-content.md)) |
 | Rate limits | `TRUST_PROXY`, `API_RATE_LIMIT`, `SIGNALING_MAX_CONNECTIONS_PER_IP`, `SIGNALING_AUTH_TIMEOUT_MS`, `PASSWORD_CHECKS_MAX` |
 | GM server versions | `MIN_GM_PROTOCOL`, `MIN_GM_BACKEND_VERSION` |
 | Releases and addons | `RELEASES_REPO`, `GITHUB_TOKEN` (set it: without one GitHub allows 60 requests an hour), `ADDON_REGISTRY_URL` |

@@ -11,9 +11,10 @@ const logger = require('../logger');
 /**
  * Bodies are small everywhere but here: these carry a game's cover image (a data URL).
  * Their body is read by `largeBody` inside the route, after `auth`, so only a logged-in
- * user can make the server read that much.
+ * user can make the server read that much. /api/content takes an image's bytes, with a
+ * limit and checks of its own (routes/content.js).
  */
-const LARGE_BODY_PATHS = ['/api/gamelist/addgame', '/api/gamelist/updategame'];
+const LARGE_BODY_PATHS = ['/api/gamelist/addgame', '/api/gamelist/updategame', '/api/content'];
 const LARGE_BODY_LIMIT = '10mb';
 const BODY_LIMIT = '100kb';
 

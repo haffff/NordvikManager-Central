@@ -8,6 +8,8 @@ CREATE TABLE IF NOT EXISTS users (
     is_admin     INTEGER NOT NULL DEFAULT 0,
     -- May run games: 1 yes, 0 refused by an administrator, NULL undecided (services/hosting.js).
     trusted      INTEGER,
+    -- May upload shared content: 1 yes, 0 stopped by an administrator, NULL undecided.
+    may_upload   INTEGER,
     nickname     TEXT,
     avatar_url   TEXT,
     key_bindings TEXT NOT NULL DEFAULT '{}',
@@ -76,4 +78,71 @@ CREATE TABLE IF NOT EXISTS password_resets (
     user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     expires_at TEXT NOT NULL,
     used       INTEGER NOT NULL DEFAULT 0
+);
+
+-- Shared content (services/content/). The files are in its storage, named by the id.
+CREATE TABLE IF NOT EXISTS content_items (
+    id             TEXT PRIMARY KEY,
+    owner_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    status         TEXT NOT NULL CHECK (status IN ('draft', 'pending', 'published', 'hidden')),
+    status_reason  TEXT,
+    -- When an administrator first let it be shown.
+    approved_at    TEXT,
+    type           TEXT,
+    title          TEXT,
+    description    TEXT,
+    licence        TEXT,
+    author         TEXT,
+    source_url     TEXT,
+    format         TEXT NOT NULL,
+    size           INTEGER NOT NULL,
+    -- 0 for a property pack, which has no picture (nor a width and height).
+    thumbnail_size INTEGER NOT NULL DEFAULT 0,
+    width          INTEGER,
+    height         INTEGER,
+    sha256         TEXT NOT NULL,
+    -- A property pack: the key of the template it is for, and how many cards it has.
+    template_key   TEXT,
+    entry_count    INTEGER,
+    -- A file that stays elsewhere (links.js): its address, whether it was there and the same
+    -- when last looked at, when that was, when its bytes were last compared, since when it
+    -- can't be reached, and what its host calls this version of it.
+    external_url   TEXT,
+    link_state     TEXT CHECK (link_state IN ('ok', 'unreachable', 'changed')),
+    link_checked_at TEXT,
+    link_full_at   TEXT,
+    link_failed_at TEXT,
+    link_tag       TEXT,
+    created_at     TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at     TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (owner_id, sha256)
+);
+
+CREATE INDEX IF NOT EXISTS content_items_listed ON content_items (status, created_at);
+
+CREATE TABLE IF NOT EXISTS content_tags (
+    item_id TEXT NOT NULL REFERENCES content_items(id) ON DELETE CASCADE,
+    tag     TEXT NOT NULL,
+    PRIMARY KEY (item_id, tag)
+);
+
+CREATE INDEX IF NOT EXISTS content_tags_tag ON content_tags (tag);
+
+-- Files an administrator removed for good: they can't be uploaded again.
+CREATE TABLE IF NOT EXISTS content_blocked (
+    sha256     TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- What people report about shared content, one per person and item. An administrator's
+-- decision on the item closes them.
+CREATE TABLE IF NOT EXISTS content_reports (
+    id          TEXT PRIMARY KEY,
+    item_id     TEXT NOT NULL REFERENCES content_items(id) ON DELETE CASCADE,
+    reporter_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    reason      TEXT NOT NULL,
+    text        TEXT,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+    closed_at   TEXT,
+    UNIQUE (item_id, reporter_id)
 );

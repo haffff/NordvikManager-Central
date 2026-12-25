@@ -7,6 +7,8 @@
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
+    [hidden] { display: none !important; }
+
     :root {
       --bg: #1a1a2e;
       --bg2: #16213e;
@@ -237,6 +239,22 @@
     .game-meta { color: var(--text-dim); font-size: .8rem; }
     .modal-points { display: flex; flex-direction: column; gap: .4rem; padding-left: 1.1rem; font-size: .85rem; color: var(--text-dim); }
 
+    /* ── Shared content ── */
+    .content-list { list-style: none; display: flex; flex-direction: column; }
+    .content-list > li { display: flex; flex-wrap: wrap; gap: 1rem; padding: 1rem 0; border-bottom: 1px solid var(--border); }
+    .content-list > li:last-child { border-bottom: none; }
+    .content-list > li.loading { justify-content: center; }
+    .content-thumb { flex: 0 0 160px; height: 120px; background: var(--bg); display: block; }
+    .content-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .content-info { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: .4rem; font-size: .9rem; overflow-wrap: anywhere; }
+    .content-info a, .link-btn { color: var(--gold); }
+    .link-btn { background: none; border: none; font: inherit; cursor: pointer; text-decoration: underline; padding: 0; }
+    .content-reports { list-style: none; display: flex; flex-direction: column; gap: .4rem; border-left: 3px solid var(--red); padding-left: .7rem; }
+    .content-actions { display: flex; gap: .4rem; flex-wrap: wrap; }
+    .modal textarea { width: 100%; padding: .6rem .8rem; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color: var(--text); font: inherit; resize: vertical; }
+    .check-row { display: flex; gap: .6rem; align-items: flex-start; font-size: .9rem; }
+    .check-row input { margin-top: .25rem; }
+
     .loading { color: var(--text-dim); padding: 1rem 0; text-align: center; font-size: .9rem; }
 
     .invite-key {
@@ -278,6 +296,7 @@
   <div class="tabs">
     <button class="tab-btn active" data-tab="users">Users</button>
     <button class="tab-btn" data-tab="invites">Invitations</button>
+    <button class="tab-btn" data-tab="content">Content <span class="badge badge-red" id="content-waiting" hidden></span></button>
   </div>
 
   <div class="content">
@@ -391,6 +410,54 @@
       </div>
     </div>
 
+    <!-- Shared content tab -->
+    <div id="tab-content" class="tab-panel">
+      <div class="card">
+        <h2>Shared Content</h2>
+        <div class="form-row" style="margin-bottom:.8rem">
+          <div class="form-group">
+            <label for="content-view">Show</label>
+            <select id="content-view">
+              <option value="reports">Reported</option>
+              <option value="pending">Waiting for approval</option>
+              <option value="published">Shared</option>
+              <option value="hidden">Hidden</option>
+              <option value="all">All</option>
+            </select>
+          </div>
+          <div class="form-group" id="content-search-group" style="flex:1; max-width:320px">
+            <label for="content-search">Search by title, author or tag</label>
+            <input id="content-search" type="search" placeholder="Search…" maxlength="100" />
+          </div>
+        </div>
+        <ul class="content-list" id="content-list"></ul>
+        <div style="margin-top:.8rem;">
+          <div class="pagination" id="content-pagination"></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ── Hide or delete shared content ── -->
+<div class="modal-backdrop" id="content-modal">
+  <div class="modal">
+    <h3 id="content-modal-title"></h3>
+    <div class="form-group" id="content-reason-group">
+      <label for="content-reason">Reason (its owner sees it)</label>
+      <textarea id="content-reason" rows="3" maxlength="500"></textarea>
+    </div>
+    <label class="check-row" id="content-block-group">
+      <input type="checkbox" id="content-block" />
+      <span>Refuse this image if anyone uploads it again</span>
+    </label>
+    <p class="game-meta" id="content-modal-note"></p>
+    <div class="error-msg" id="content-modal-error"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" id="content-modal-cancel">Cancel</button>
+      <button class="btn btn-red" id="content-modal-confirm"></button>
+    </div>
   </div>
 </div>
 
