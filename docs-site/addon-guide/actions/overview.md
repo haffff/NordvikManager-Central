@@ -57,6 +57,7 @@ Actions are edited in *Addons → Actions*, and addons ship them as JSON files i
 - `content` holds the steps, run top to bottom. `Type` picks the step and `Data` holds its arguments.
   Every step is listed in the [step reference](./steps.md). *If* and *For Each* hold steps of their own
   (see [Blocks](#blocks)).
+- `settings` (optional) are values to change without touching the steps (see [Settings](./templates.md#settings)).
 - In an addon's files, `prefix` is replaced with the addon's key and `isEnabled` is ignored: addon actions
   are always enabled.
 - The `$schema` line lets editors check the file: an unknown field, a misspelt `Type` key or a missing
@@ -66,9 +67,10 @@ Actions are edited in *Addons → Actions*, and addons ship them as JSON files i
 
 Open *Addons → Actions*. Actions are listed by prefix on the left; a ⚡ marks actions with a trigger.
 
-- **New action.** Start empty, or from a template: an action on picked targets, an area effect the GM
-  confirms, a random card placed on the map, or damage to every token on the map. Change it from there.
-  Or pick **Paste JSON…** and paste an action: one exported with **Export JSON**, an action file from an
+- **Action templates.** The wand at the top of the list opens the template browser: pick one, fill in its
+  settings, choose how it starts and who can use it, and it makes the action (see
+  [Action templates](./templates.md)).
+- **New action.** Start empty, or pick **Paste JSON…** and paste an action: one exported with **Export JSON**, an action file from an
   addon, or one an AI assistant wrote (see [Developing with AI](../ai-guide.md#writing-single-actions)).
   The prefix and name come from the JSON unless you type them; a step that doesn't exist is named and
   nothing is created. A new action starts switched off: turn it on for its trigger to run it.
@@ -89,7 +91,7 @@ Open *Addons → Actions*. Actions are listed by prefix on the left; a ⚡ marks
   offers the variables too. RunScript's script gets a code editor.
 - **Inputs.** For an action without a trigger, names it uses but never sets (like `%cardId%`) are listed
   as its *inputs*: values the caller passes in.
-- **Settings tab.** Name, prefix, description, trigger, permission, export and delete.
+- **Settings tab.** The action's own [settings](./templates.md#settings), if it has any, then name, prefix, description, trigger, permission, export and delete.
 - **Saving.** `Ctrl+S` saves, `Ctrl+Z` / `Ctrl+Shift+Z` undo and redo. Switching to another action with
   unsaved changes asks first. If the panel is closed or the page reloads, the changes are kept and offered
   back the next time you open the action.

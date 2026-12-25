@@ -33,7 +33,8 @@ addon_files/
 ├── Templates/             one JSON file per template
 ├── Views/                 one JSON file per view
 ├── Resources/             the pages, scripts, styles and token files the cards use
-└── Actions/               actions, e.g. what a card's buttons run
+├── Actions/               actions, e.g. what a card's buttons run
+└── ActionTemplates/       actions GMs can make their own copy of (optional)
 ```
 
 Every file in `Resources/` is installed as a game resource named `<addon key>_<file name>`. For example,
