@@ -26,7 +26,8 @@ Seeing shared content always needs a trusted account: a confirmed email, an invi
 | Setting | Default | |
 |---|---|---|
 | `CONTENT_REVIEW` | `first` with public uploads, else `none` | Whose uploads wait for you: nobody's (`none`), those of accounts with nothing approved yet (`first`), or `all` |
-| `CONTENT_DIR` | `data/content` | Where the files are. Include it in your backups |
+| `CONTENT_STORAGE` | `local` | Where the files are: `local` (a folder) or `s3` ([below](#storing-files-in-s3)) |
+| `CONTENT_DIR` | `data/content` | The folder for `local`. Include it in your backups |
 | `CONTENT_MAX_FILE_MB` | 25 | The biggest file |
 | `CONTENT_USER_MB` | 100 | Space per account |
 | `CONTENT_TOTAL_MB` | 5000 | Space for all accounts together |
@@ -35,6 +36,33 @@ Seeing shared content always needs a trusted account: a confirmed email, an invi
 | `CONTENT_AUTO_HIDE_REPORTS` | 3 | Reports after which an item is hidden until you decide. 0 = never |
 
 Administrators have no quota. 0 means no limit, except for the size of a file.
+
+## Storing files in S3
+
+If the server's disk is small, keep the files in a bucket of an S3-compatible service, such as Cloudflare R2, Backblaze B2, AWS S3 or your own MinIO. All uploads and downloads still go through Central, which checks who may see a file and passes it on without keeping it on its disk.
+
+1. Create a bucket and leave it **private**. Only Central needs access to it.
+2. Create an access key that may read, write, delete and list objects in this bucket only.
+3. Put these in `.env`:
+
+   ```ini
+   CONTENT_STORAGE=s3
+   CONTENT_S3_ENDPOINT=https://<account>.r2.cloudflarestorage.com
+   CONTENT_S3_BUCKET=nordvik-content
+   CONTENT_S3_REGION=auto
+   CONTENT_S3_KEY_ID=...
+   CONTENT_S3_SECRET=...
+   CONTENT_TOTAL_MB=50000
+   ```
+
+   The endpoint doesn't contain the bucket's name, even if your provider shows it with one. The region is `auto` for R2; others name it with the bucket, e.g. `eu-central-1`. `CONTENT_TOTAL_MB` caps what all users store together, and so your bill.
+4. Run `npm run check:storage`. It stores, reads, lists and removes a small file, and checks that the bucket isn't open to everyone.
+5. Restart.
+
+- **One bucket per server.** Central removes files it doesn't know, hourly. If two servers share a bucket, give each its own `CONTENT_S3_PREFIX`.
+- **Moving from the folder:** copy everything in `CONTENT_DIR` to the bucket (under the prefix, if you set one) with the same file names, then switch.
+- **Saving traffic:** each download uses your server's traffic twice, in from the bucket and out to the GM. If your hosting limits it, set `CONTENT_S3_LINKS=true`: GM servers then get files straight from the bucket, with a link that works for 5 minutes. During that time anyone who has the link can use it, even if the file was just hidden.
+- The database stays on the server's disk. Files are read into memory, not onto the disk, when uploaded.
 
 ## Moderating
 

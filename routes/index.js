@@ -6,7 +6,7 @@ const webrtcRouter = require('./webrtc');
 const { createAddonsRouter } = require('./addons');
 const { createReleasesRouter } = require('./releases');
 const { createContentRouter } = require('./content');
-const { createLocalStorage } = require('../services/content/localStorage');
+const { createStorage } = require('../services/content/storage');
 const config = require('../config/config');
 const auth = require('../middleware/auth');
 const { buildIceServers, turnAllowed } = require('../services/iceServers');
@@ -23,7 +23,7 @@ function mountRoutes(app) {
   // Public: the newest GM server release for the landing page's Download section (cached).
   app.use('/api/releases', createReleasesRouter({ repo: config.releasesRepo, token: config.githubToken }));
   // Shared images, for signed-in and trusted accounts (CONTENT_UPLOADS says who adds them).
-  app.use('/api/content', createContentRouter({ settings: config.content, storage: createLocalStorage(config.content.dir) }));
+  app.use('/api/content', createContentRouter({ settings: config.content, storage: createStorage(config.content) }));
 
   app.get('/api/meta', (req, res) => {
     const isInvitationRequired = config.inviteRequired();

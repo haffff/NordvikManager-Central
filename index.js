@@ -111,7 +111,7 @@ server.listen(config.port, () => {
   if (config.content.uploads !== 'off') {
     imagesProblem().then((problem) => {
       if (problem) logger.error(`[content] uploads won't work, images can't be processed here: ${problem}`);
-      else logger.info(`[content] uploads: ${config.content.uploads}, review: ${config.content.review}, files in ${config.content.dir}`);
+      else logger.info(`[content] uploads: ${config.content.uploads}, review: ${config.content.review}, files in ${config.content.storage === 's3' ? `the bucket ${config.content.s3.bucket}` : config.content.dir}`);
     });
   }
 });

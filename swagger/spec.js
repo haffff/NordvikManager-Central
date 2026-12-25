@@ -297,9 +297,9 @@ const spec = {
       get: {
         tags: ['Content'],
         summary: 'The image, or the property pack\'s JSON',
-        description: "An image kept elsewhere is fetched, compared with what was shared, and passed on (100 a day per person).",
+        description: "An image kept elsewhere is fetched, compared with what was shared, and passed on (100 a day per person). With CONTENT_S3_LINKS the answer is a redirect to a link that works for 5 minutes, except for scripts in a page.",
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
-        responses: { 200: { description: 'image/png, image/jpeg, image/webp or application/json' }, 304: { description: 'Unchanged (If-None-Match)' }, 404: { description: 'No such item, or not shared' }, 410: { description: 'link_changed: another file is at the address now' }, 502: { description: 'link_unreachable' } },
+        responses: { 200: { description: 'image/png, image/jpeg, image/webp or application/json' }, 302: { description: 'To the file in the S3 bucket (CONTENT_S3_LINKS)' }, 304: { description: 'Unchanged (If-None-Match)' }, 404: { description: 'No such item, or not shared' }, 410: { description: 'link_changed: another file is at the address now' }, 502: { description: 'link_unreachable' } },
       },
     },
     '/api/content/{id}/thumbnail': {

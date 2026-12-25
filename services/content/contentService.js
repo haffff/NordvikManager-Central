@@ -6,7 +6,7 @@ const { mayHost } = require('../hosting');
 const userService = require('../userService');
 
 // Shared content (images, property packs): who may see and upload it, its rows, and its files
-// in a storage (localStorage.js), or elsewhere behind a link (links.js). A file is stored before its row and removed after it, so a failure in
+// in a storage (storage.js: a folder or an S3 bucket), or elsewhere behind a link (links.js). A file is stored before its row and removed after it, so a failure in
 // between leaves only a file, which sweep() removes.
 
 const PACK = 'property_pack';

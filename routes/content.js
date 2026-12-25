@@ -20,6 +20,7 @@ const logger = require('../logger');
 // Sharing is two steps: POST the file's bytes, or a link to it at /link (a draft comes
 // back), then its details to /:id/update.
 
+const { StorageError } = require('../services/content/s3Storage');
 const { ContentError, TYPES, LICENCES, REPORT_REASONS } = content;
 const MB = 1024 * 1024;
 const DAY_MS = 86400000;
@@ -35,7 +36,7 @@ function busy(message) {
   return error;
 }
 
-/** settings: config.content; storage: services/content/localStorage.js; the rest is for tests. */
+/** settings: config.content; storage: services/content/storage.js; the rest is for tests. */
 function createContentRouter({ settings, storage, fetchFile = createFileFetcher(), readAddress = parseAddress }) {
   const router = express.Router();
 
@@ -138,18 +139,28 @@ function createContentRouter({ settings, storage, fetchFile = createFileFetcher(
     }
   }
 
+  // With direct links (CONTENT_S3_LINKS). A script in a page couldn't read an answer from the bucket unless the bucket allowed its
+  // address, so it gets the file from here. GM servers and opened pictures go there.
+  const mayRedirect = (req) => req.method === 'GET' && !req.headers.origin && !['cors', 'same-origin'].includes(req.headers['sec-fetch-mode']);
+
   // Always asked again (no-cache), so a hidden item is gone at once; unchanged is a 304.
-  async function send(req, res, key, type, etag) {
+  async function send(req, res, key, type, etag, { direct = false } = {}) {
     res.set('Cache-Control', 'private, no-cache');
     res.set('ETag', `"${etag}"`);
     if (req.fresh) return res.status(304).end();
+    const link = direct && mayRedirect(req) ? await storage.link?.(key) : null;
+    if (link) {
+      res.removeHeader('ETag');
+      res.set('Cache-Control', 'no-store'); // the link stops working
+      return res.redirect(302, link);
+    }
     const file = await storage.read(key);
     if (!file) {
       res.removeHeader('ETag');
       throw new ContentError(404, 'The file of this content is missing on the server. Tell its administrator.');
     }
     res.set('Content-Type', type);
-    res.set('Content-Length', String(file.size));
+    if (file.size !== null) res.set('Content-Length', String(file.size));
     res.set('Content-Disposition', 'inline');
     try {
       await pipeline(file.stream, res);
@@ -164,8 +175,7 @@ function createContentRouter({ settings, storage, fetchFile = createFileFetcher(
   }, perDay(PASSED_ON_A_DAY, `You can open ${PASSED_ON_A_DAY} linked files a day through this server. Please try again tomorrow.`, (req) => !req.item.external_url), async (req, res) => {
     const { item } = req;
     if (item.external_url) return passOn(req, res, item);
-    if (content.isPack(item)) return send(req, res, content.fileKey(item), 'application/json', item.sha256);
-    await send(req, res, content.fileKey(item), `image/${item.format}`, item.sha256);
+    await send(req, res, content.fileKey(item), content.isPack(item) ? 'application/json' : `image/${item.format}`, item.sha256, { direct: true });
   });
   router.get('/:id/thumbnail', async (req, res) => {
     const item = content.getVisible(req.params.id, req.account);
@@ -320,10 +330,10 @@ function createContentRouter({ settings, storage, fetchFile = createFileFetcher(
     res.sendStatus(200);
   });
 
-  // ContentError carries a code for the pages; anything else goes to the app's handler.
+  // These carry a code for the pages; anything else goes to the app's handler.
   // eslint-disable-next-line no-unused-vars
   router.use((error, req, res, next) => {
-    if (!(error instanceof ContentError)) return next(error);
+    if (!(error instanceof ContentError || error instanceof StorageError)) return next(error);
     if (error.retryAfter) res.set('Retry-After', String(error.retryAfter));
     res.status(error.status).json({ error: error.message, ...(error.code ? { code: error.code } : {}) });
   });

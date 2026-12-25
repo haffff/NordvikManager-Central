@@ -48,7 +48,7 @@ Then:
 
 **Updating:** replace the files, run `npm ci --omit=dev`, restart. The database (`data/`), `.env` and `logs/` are never part of the package. The database is migrated at startup.
 
-**Backups:** everything but shared content is in one SQLite file, `data/nordvik.db` (`DB_PATH`); shared files are in `data/content/` (`CONTENT_DIR`). Copy it while the server is stopped, or use SQLite's `.backup` while it runs.
+**Backups:** everything but shared content is in one SQLite file, `data/nordvik.db` (`DB_PATH`); shared files are in `data/content/` (`CONTENT_DIR`), or in your S3 bucket. Copy it while the server is stopped, or use SQLite's `.backup` while it runs.
 
 **Behind a reverse proxy** (nginx, LiteSpeed, Apache): set `TRUST_PROXY` to the number of proxies in front (1 by default in production). If it's wrong, every player appears to come from the proxy's address and they all share one set of rate limits. Your own requests should show your public address in the log.
 

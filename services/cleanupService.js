@@ -6,7 +6,7 @@ const signaling = require('./signalingService');
 const logger = require('../logger');
 const emailConfirmation = require('./emailConfirmation');
 const { sweep } = require('./content/contentService');
-const { createLocalStorage } = require('./content/localStorage');
+const { createStorage } = require('./content/storage');
 const { checkLinks } = require('./content/links');
 
 const DAY_MS = 86400000;
@@ -83,7 +83,7 @@ function startCleanup({ intervalMs = CLEANUP_INTERVAL_MS } = {}) {
     } catch (err) {
       logger.error(`[cleanup] failed: ${err.message}`);
     }
-    sweep(createLocalStorage(config.content.dir))
+    sweep(createStorage(config.content))
       .then(({ drafts, files }) => { if (drafts || files) logger.info(`[cleanup] shared content: removed ${drafts} unfinished uploads, ${files} unused files`); })
       .catch((err) => logger.error(`[cleanup] shared content failed: ${err.message}`));
     checkLinks().catch((err) => logger.error(`[content] checking the links failed: ${err.message}`));

@@ -3,12 +3,13 @@
 const fsp = require('fs/promises');
 const path = require('path');
 
-// Content files in a folder of this server. Another storage (S3) offers the same:
+// Content files in a folder of this server. s3Storage.js offers the same:
 //   put(key, buffer)   stores a file, whole or not at all
 //   read(key)          { stream, size }, or null when it isn't there
 //   remove(key)        fine when it isn't there
 //   list()             [{ key, partial, modifiedAt (ms) }]; partial: left by a put cut short
 //   removePartial(key) removes such a leftover
+//   link(key)          only S3: an address to download the file at, or null
 // Keys are made by contentService, never from what a user typed.
 
 const KEY = /^[0-9a-f-]{36}(\.thumb)?\.(png|jpeg|webp|json)$/;
@@ -57,4 +58,4 @@ function createLocalStorage(folder) {
   };
 }
 
-module.exports = { createLocalStorage };
+module.exports = { createLocalStorage, KEY };

@@ -11,10 +11,12 @@
     "dev": "nodemon index.js",
     "seed": "node db/seed.js",
     "check:images": "node services/content/images.js",
+    "check:storage": "node services/content/storage.js",
     "test": "node --test \"test/**/*.test.js\""
   },
   "dependencies": {
     "altcha-lib": "2.8.0",
+    "aws4fetch": "^1.0.20",
     "bcryptjs": "^3.0.3",
     "better-sqlite3": "^12.8.0",
     "cookie-parser": "^1.4.7",

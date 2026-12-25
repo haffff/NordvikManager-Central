@@ -26,6 +26,29 @@ function amount(key, fallback) {
   return value;
 }
 
+/** The bucket for shared content; null unless CONTENT_STORAGE is s3, and then complete. */
+function s3Settings() {
+  if (contentStorage !== 's3') return null;
+  const [endpoint, bucket, keyId, secret] = ['CONTENT_S3_ENDPOINT', 'CONTENT_S3_BUCKET', 'CONTENT_S3_KEY_ID', 'CONTENT_S3_SECRET'].map((key) => {
+    const value = process.env[key]?.trim();
+    if (!value) throw new Error(`CONTENT_STORAGE is s3, but ${key} is missing.`);
+    return value;
+  });
+  const url = URL.canParse(endpoint) ? new URL(endpoint) : null;
+  if (!url || !/^https?:$/.test(url.protocol) || url.pathname !== '/' || url.search) {
+    throw new Error('CONTENT_S3_ENDPOINT must be an address like https://<account>.r2.cloudflarestorage.com, without the bucket.');
+  }
+  const prefix = (process.env.CONTENT_S3_PREFIX || '').trim().replace(/^\/+|\/+$/g, '');
+  if (!/^[\w./-]*$/.test(prefix)) throw new Error('CONTENT_S3_PREFIX may have letters, digits and _ - . / only.');
+  return Object.freeze({
+    endpoint: url.origin, bucket, keyId, secret,
+    region: process.env.CONTENT_S3_REGION?.trim() || 'auto',
+    prefix: prefix && `${prefix}/`,
+    links: oneOf('CONTENT_S3_LINKS', ['true', 'false'], 'false') === 'true',
+  });
+}
+
+const contentStorage = oneOf('CONTENT_STORAGE', ['local', 's3'], 'local');
 const contentUploads = oneOf('CONTENT_UPLOADS', ['off', 'permitted', 'public'], 'off');
 
 function splitList(value) {
@@ -151,6 +174,9 @@ const config = Object.freeze({
     // Whose uploads an admin looks at before others see them: nobody's, those of accounts
     // with nothing approved yet, or all.
     review: oneOf('CONTENT_REVIEW', ['none', 'first', 'all'], contentUploads === 'public' ? 'first' : 'none'),
+    // Where the files are: in a folder here (dir), or in an S3 bucket.
+    storage: contentStorage,
+    s3: s3Settings(),
     dir: path.resolve(__dirname, '..', process.env.CONTENT_DIR || 'data/content'),
     maxFileMb: amount('CONTENT_MAX_FILE_MB', 25) || 25,
     userMb: amount('CONTENT_USER_MB', 100),
