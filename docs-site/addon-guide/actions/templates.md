@@ -65,14 +65,18 @@ Put one JSON file per template in the addon's `ActionTemplates/` folder:
 | `mapMenu` | a right-click on the map | `position`, `battleMapId`, `mapId` |
 | `tokenMenu` | a right-click on a token | `elementId`, `elementIds`, `battleMapId`, `mapId` |
 | `cardMenu` | a right-click on a card in the Cards panel | `cardId` |
-| `toolbar` | a button in the toolbar | `battleMapId`, `mapId` |
-| `chatCommand` | `/command` in the chat | `ChatCommand`, `ChatArgs` |
+| `toolbar` | the toolbar: *Addons → Actions*, *Game → Actions* or a button of its own, as the GM picks | `battleMapId`, `mapId` |
+| `chatCommand` | `/command` in the chat | `ChatCommand`, `ChatArgs`, `battleMapId`, `mapId` |
 | `event` | the hook in `hook` | the hook's variables |
 | `manual` | its name, from another action or a card | what the caller passes |
 
 You don't add the menu item or button yourself: the browser makes a second action that does, named like the
 first with *(menu)* or *(button)*. For a chat command only GMs may use, it puts a *Require Permission* step
 first.
+
+A template with a menu or button start should also offer `chatCommand` and `manual`, so a GM can type it or
+call it from another action. Started that way, nothing was clicked: when `elementId` or `position` is empty,
+ask for it with *Request Targets* or *Request Point*. The built-in templates all do this.
 
 A file with a mistake stops the install, with a message naming the file and what's wrong. The `$schema` line
 finds most mistakes while you write.
