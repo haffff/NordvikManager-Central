@@ -33,7 +33,8 @@ addon_files/
 ├── Templates/             one JSON file per template
 ├── Views/                 one JSON file per view
 ├── Resources/             the pages, scripts, styles and token files the cards use
-└── Actions/               actions, e.g. what a card's buttons run
+├── Actions/               actions, e.g. what a card's buttons run
+└── ActionTemplates/       actions GMs can make their own copy of (optional)
 ```
 
 Every file in `Resources/` is installed as a game resource named `<addon key>_<file name>`. For example,
@@ -82,7 +83,7 @@ weapons, a note's text. Values are always **strings**, so convert numbers and pa
 
 - A card reads and writes its own properties with `CardAPI.Properties`, and hears about changes with
   `Properties.Subscribe`.
-- Actions read and change the same properties (**GetPropertyValue**, **SetProperty**), so a button can
+- Actions read and change the same properties (the **Property** step), so a button can
   hand the work to an action and the sheet updates itself.
 - Tokens show properties too: bars and labels in a token file are bound to the card's properties.
 

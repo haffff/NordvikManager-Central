@@ -19,7 +19,7 @@ Building a whole addon (cards, themes, several actions shipped together): https:
   "description": "Rolls a d20 check for the card it runs from.",
   "hook": 0,
   "content": [
-    { "Type": "GetPropertyValue", "Data": { "ParentId": "%cardId%", "PropertyName": "name", "Output": "cardName", "DefaultValue": "Someone" } },
+    { "Type": "Property", "Data": { "Operation": "Get", "ParentId": "%cardId%", "PropertyName": "name", "Output": "cardName", "DefaultValue": "Someone" } },
     { "Type": "RollDice", "Data": { "DiceString": "1d20", "PrintToChat": true, "ChatTitle": "%cardName%: check" } }
   ]
 }
@@ -29,6 +29,7 @@ Building a whole addon (cards, themes, several actions shipped together): https:
 - `hook`: when it runs by itself (section 4). `0`: only when called by name, from a menu item, a toolbar button, a map tool, a card or another action.
 - `hookFilter`: which occurrences of the hook run it; its meaning depends on the hook (section 4). Hook 19 (Chat Command) **needs** it: the commands the action handles, e.g. `"cast"` or `"poll, vote"`. Other hooks take none: leave it out.
 - `content`: the steps, run top to bottom. Each step is `{ "Type": "<step>", "Data": { ... } }` with the exact casing of section 5. A step may have `"Label"` in `Data`: a short name the editor shows.
+- `settings` (optional): what the user will want to change later without touching the steps, such as damage, a colour or a sound. A list next to `content`: `"settings": [{ "key": "damage", "label": "Damage", "type": "dice", "default": "8d6" }]`, used in steps as `%damage%`. Types: `text`, `longText`, `number` (`min`, `max`), `dice`, `yesNo` (holds `true` / `false`), `choice` (`options`), `color`, and `sound`, `material`, `playlist`, `map`, `layout`, which hold an id the user picks by name. Not a built-in variable's name. Settings win over what a caller passes.
 - Leave out `id`, `isEnabled` and `gmPermission`. The editor fills them in.
 - Several actions (e.g. a setup action that adds a menu item, and the action the item runs): one JSON block each. The user can paste the whole reply at once: every block becomes an action.
 - After the JSON, tell the user in one or two lines how to start it, and for a hooked action that they must **turn on the switch next to its name** in the editor and **Save**: a new action starts switched off, and a switched-off action never runs from its hook. Running by name works either way.
@@ -46,7 +47,7 @@ The paste checks the step types and refuses unknown ones, naming them. If the us
   - Deletes are confirmed: before an action's first delete (Map, BattleMapView, Element, Card, Material, Folder, Template, Layout), whoever started it is asked (a GM for a hook). No answer or No stops the action. Don't try to avoid or answer it; still put RequirePermission before deletes players can start.
   - `%%` is a percent sign: `%%hp%%` gives the text `%hp%` (e.g. a token's own `%hp%` in a fabric object). A lone `%` stays as it is.
   - Write names exactly; a miss gives empty text. Tokens are filled in once: a value is never read as tokens again. There is no `%v:` or `%dto:`.
-- **Where a token's stats live:** on its card. Property steps take `Of`: empty (the entity in `ParentId`), `tokenCard` (the card of the token in `ParentId`), `map`, `game`. So a token's HP is `GetPropertyValue` with `ParentId: "%target.id%"`, `Of: "tokenCard"`, `PropertyName: "hp"`. Property names depend on the game's sheets: **ask the user** what they're called (`hp`, `HP`, `hit_points`…) instead of guessing.
+- **Where a token's stats live:** on its card. Property steps take `Of`: empty (the entity in `ParentId`), `tokenCard` (the card of the token in `ParentId`), `map`, `game`. So a token's HP is `Property` with `Operation: "Get"`, `ParentId: "%target.id%"`, `Of: "tokenCard"`, `PropertyName: "hp"`. Property names depend on the game's sheets: **ask the user** what they're called (`hp`, `HP`, `hit_points`…) instead of guessing.
 - **Conditions** (If): .NET `DataTable` expressions. `=`, `<>`, `<`, `>`, `<=`, `>=`, `AND`, `OR`, `NOT`, `+ - * / %`; text in single quotes: `'%ChatCommand%' = 'cast'`. Functions: only `IIF`, `LEN`, `ISNULL`, `SUBSTRING`, `TRIM`, `CONVERT`.
 - **Calculations:** one **RunScript** step (JavaScript), not long chains of steps. `vars` holds the variables; return an object and each of its fields becomes a variable. E.g. `"Script": "return { half: Math.floor(vars.damage / 2) };"`. Limits: 5 s, 200 `game` calls, 16 MB, no network, no files, no `eval`. Scripts can act through `game`: `find(what, options)`, `getProperty(id, name, fallback)`, `setProperty(id, name, value)`, `roll(formula)`, `chat(text, { title, to })`, `log`, `moveElement`, `updateElement`, `deleteElement`, `spawnToken`, `showMarker`, `addElement`, `createCard`, `step(type, data)`. They run as the system and can't ask players. Docs: https://nordvikmanager.xyz/addon-guide/actions/run-script
 - **Blocks:** If's `Then` / `Else` and ForEach's `Do` hold their steps inline and share the action's variables (what they set is there after them). **Exit** in a block stops the whole action. **ExecuteAction** runs another action on a *copy* of the variables: use it only for an action several others share.
@@ -81,7 +82,7 @@ The `hook` number. A hooked action runs every time it happens, only while switch
 | 16 | Map Changed (a battle map view switched map) | `Data` (`id`, `mapId`), `Player` | |
 | 17 | Game Updated | `Data`, `Player` | |
 | 18 | Chat Message | `Data`, `Player` | |
-| 19 | Chat Command (a `/command` the action lists) | `ChatCommand`, `ChatArgs`, `ChatText`, `Player` | **required**: the commands, e.g. `poll, vote` |
+| 19 | Chat Command (a `/command` the action lists) | `ChatCommand`, `ChatArgs`, `ChatText`, `Player`, `battleMapId`, `mapId` (where the player is looking) | **required**: the commands, e.g. `poll, vote` |
 | 20 / 21 / 22 | Card Added / Updated / Deleted | `Data`, `Player` | |
 | 23 | Turn Changed | `Data` (`mapId`, `round`, `currentEntryId`, `elementId`: the token whose turn it is) | |
 
@@ -185,48 +186,36 @@ Every step there is, with its arguments. Arguments are text and take tokens unle
 
 ### Properties
 
-**AddPropertyListItem**: Appends a new row to a list-typed property (the property must already exist).
+**Property**: Sets, changes, reads or deletes a property of a token, card, map or the game. Change adds to a number or takes away from it, within limits: damage, healing, counters.
 
+- `Operation`: Set (default): made if missing; SetMany: several at once; Change a number by an amount, e.g. damage or healing (use it instead of Get + RunScript + Set); Get its value into a variable; or Delete it.
 - `Of`: Whose property: empty for the entity in ParentId; tokenCard for the card of the token in ParentId; map for the map in ParentId (empty: the one the player is looking at); game for the game.
-- `ParentId`: GUID of the parent entity that owns the list property. Supports %variable% substitution.
-- `PropertyName`: Name of the list-typed property (must already exist — use a Set Property step with Value "[]" to create it first).
-- `Fields`: New row's fields as a JSON object, e.g. {"name":"Hunt","value":"2"}. Supports %variable% substitution.
-- `Output` (variable name): Optional — name of the variable where the new row's generated id will be stored.
+- `ParentId`: GUID of the token, card, map or game whose property it is, e.g. %target.id%, %newCardId%, %q:card[My card].id%.
+- `PropertyName` (only for Operation Set, Change, Get, Delete): Name of the property, e.g. hp.
+- `PropertyValue` (only for Operation Set): Value to store. Supports %variable% substitution.
+- `Protected` (true/false, only for Operation Set): Store it as a protected property, e.g. an API key a settings view saves for Send Request's bearer token: no player, card or later step can read it back. A protected property stays protected.
+- `Properties` (only for Operation SetMany): One property per line as 'propertyName=value', e.g. 'item_name=%name%'. Values support %variable%, %variable.field% and %q:% tokens; they are substituted after the lines are split, so a value may safely contain line breaks or '='.
+- `Amount` (only for Operation Change): How much to add; negative to take away, e.g. 5, -5 or -%damage%.
+- `Min` (only for Operation Change): Taking away stops here: a number (0 for HP), or the name of another property of the same owner. A value already lower stays. Empty: no limit.
+- `Max` (only for Operation Change): Adding stops here: a number, or the name of another property of the same owner, e.g. hp_max. A value already higher stays. Empty: no limit.
+- `Output` (variable name, only for Operation Get, Change): Get: the property's value. Change: the new value (optional).
+- `DefaultValue` (only for Operation Get, Change): When the property doesn't exist: Get stores this in Output; Change starts from it (empty: Change is an error). Not substituted like other fields.
 
-**DeleteProperty**: Deletes a named property from an entity. Does nothing if the property doesn't exist.
+**PropertyList**: Adds, updates or removes a row of a list property, e.g. an inventory (the property must already exist).
 
+- `Operation`: Add (default) a row at the end, Update some fields of a row, or Remove a row.
 - `Of`: Whose property: empty for the entity in ParentId; tokenCard for the card of the token in ParentId; map for the map in ParentId (empty: the one the player is looking at); game for the game.
-- `ParentId`: GUID of the entity that owns the property.
-- `PropertyName`: Name of the property to delete. Nothing happens if it doesn't exist.
-
-**GetPropertyValue**: Reads a single named property's value for one entity, falling back to DefaultValue when it doesn't exist.
-
-- `Of`: Whose property: empty for the entity in ParentId; tokenCard for the card of the token in ParentId; map for the map in ParentId (empty: the one the player is looking at); game for the game.
-- `ParentId`: GUID of the entity whose property to read, e.g. %Data.id% or %playerId%.
-- `PropertyName`: Name of the property to read.
-- `Output` (variable name): Name of the variable where the property's value will be stored.
-- `DefaultValue`: Value to store when the property doesn't exist. Not substituted like other fields.
-
-**RemovePropertyListItem**: Removes a row from a list-typed property by its id.
-
-- `Of`: Whose property: empty for the entity in ParentId; tokenCard for the card of the token in ParentId; map for the map in ParentId (empty: the one the player is looking at); game for the game.
-- `ParentId`: GUID of the parent entity that owns the list property. Supports %variable% substitution.
-- `PropertyName`: Name of the list-typed property.
-- `ItemId`: Id of the row to remove. Supports %variable% substitution.
-
-**UpdatePropertyListItem**: Merges fields into an existing row of a list-typed property, identified by its id.
-
-- `Of`: Whose property: empty for the entity in ParentId; tokenCard for the card of the token in ParentId; map for the map in ParentId (empty: the one the player is looking at); game for the game.
-- `ParentId`: GUID of the parent entity that owns the list property. Supports %variable% substitution.
-- `PropertyName`: Name of the list-typed property.
-- `ItemId`: Id of the row to update. Supports %variable% substitution.
-- `Fields`: Fields to merge into the row, as a JSON object, e.g. {"value":"3"}. Only the supplied keys change. Supports %variable% substitution.
+- `ParentId`: GUID of the entity that owns the list property.
+- `PropertyName`: Name of the list-typed property (must already exist: create it first with a Property step, value "[]").
+- `ItemId` (only for Operation Update, Remove): Id of the row.
+- `Fields` (only for Operation Add, Update): The row's fields as a JSON object, e.g. {"name":"Hunt","value":"2"}. Update: only the supplied keys change.
+- `Output` (variable name, only for Operation Add): Optional: variable for the new row's id.
 
 ### Data
 
 **Card**: Creates a card from a template, storing the new card's id in a variable, or deletes a card and its properties. It runs as the game itself: put RequirePermission before a Delete players can start.
 
-- `Operation`: Create (default): a card, from a template if you like; or Delete one with its properties. Properties have their own steps (SetProperty, ...).
+- `Operation`: Create (default): a card, from a template if you like; or Delete one with its properties. Properties have their own step (Property).
 - `CardId` (only for Operation Delete): GUID of the card to delete (with its properties).
 - `Name` (only for Operation Create): Display name for the new card.
 - `TemplateId` (only for Operation Create): Id of the template card to create from (e.g. resolved via %q:card[Template Name].id%). Determines the card's bundle (MainResource/AdditionalResources) and seeds its initial properties.
@@ -244,11 +233,16 @@ Every step there is, with its arguments. Arguments are text and take tokens unle
 - `Folder`: Folder of its panel to put the copy in, e.g. "Encounters/Forest" (made where missing). Leave empty to put it right after the original.
 - `Output` (variable name): Name of the variable where the copy's id will be stored.
 
-**Find**: Finds the game's tokens, cards, maps, players… and stores them as a list (or the first one). Tokens are looked for on the map the player is looking at unless you say otherwise.
+**Find**: Finds the game's tokens, cards, maps, players, playlists, materials… and stores them as a list (or the first one). Tokens are looked for on the map the player is looking at unless you say otherwise.
 
-- `What`: What to find: tokens, elements, cards, maps, battleMaps, players, actions or layouts.
+- `What`: What to find: tokens, elements, cards, maps, battleMaps, players, actions, layouts, playlists or materials.
 - `Id`: Only the one with this id.
 - `Name`: Only those with this name.
+- `NameContains`: Only those whose name has this in it, e.g. 'tavern' (case ignored).
+- `Kind` (only for What playlists): Playlists: music (default), soundboard or any.
+- `State` (only for What playlists): Music playlists: only those active now (playing or paused), playing, paused or stopped. Several can play at once.
+- `Key` (only for What materials): Materials: only the one with this key.
+- `Type` (only for What materials): Materials: only this type of file. One of any, image, audio, video, json, text, other.
 - `Property`: Only those that have a property with this name (cards, maps, tokens, elements), e.g. 'hostile'.
 - `MapId`: Tokens and elements: the map to look on. Empty: the map the player is looking at.
 - `AllMaps` (true/false): Tokens and elements: look on every map of the game.
@@ -287,20 +281,6 @@ Every step there is, with its arguments. Arguments are text and take tokens unle
 - `MimeType` (only for Operation Save, Update): MIME type (e.g. 'application/json', 'text/plain'). Save: None when not set. Update: left unchanged when not set.
 - `FolderId` (only for Operation Save): ID of the folder tree entry to place a new material in. Created at root when not set.
 - `OutputVariable` (variable name, only for Operation Save, Read): Save: variable for the material's GUID (optional). Read: variable for its text (required).
-
-**SetProperties**: Creates or updates several properties on one entity. Each line in Properties is 'propertyName=value'.
-
-- `Of`: Whose property: empty for the entity in ParentId; tokenCard for the card of the token in ParentId; map for the map in ParentId (empty: the one the player is looking at); game for the game.
-- `ParentId`: GUID of the entity whose properties will be set. Supports %variable% substitution (e.g. %newCardId%).
-- `Properties`: One property per line as 'propertyName=value', e.g. 'item_name=%name%'. Values support %variable%, %variable.field% and %q:% tokens; they are substituted after the lines are split, so a value may safely contain line breaks or '='.
-
-**SetProperty**: Creates or updates a named property on any entity, identified by its ID.
-
-- `Of`: Whose property: empty for the entity in ParentId; tokenCard for the card of the token in ParentId; map for the map in ParentId (empty: the one the player is looking at); game for the game.
-- `ParentId`: GUID of the parent entity whose property will be set. Supports %variable% substitution (e.g. %playerId%, %q:card[My card].id%).
-- `PropertyName`: Name of the property to set on the entity.
-- `PropertyValue`: Value to assign to the property. Supports %variable% substitution.
-- `Protected` (true/false): Store it as a protected property, e.g. an API key a settings view saves for Send Request's bearer token: no player, card or later step can read it back. A protected property stays protected.
 
 **Folder**: Makes, renames, moves or deletes a folder of a panel (Cards, Templates, Materials, Maps, Playlists...), or files cards, materials, maps... into one, as dragging in the panel does. It runs as the game itself.
 
@@ -455,18 +435,14 @@ Every step there is, with its arguments. Arguments are text and take tokens unle
 - `MenuName`: Display name for the dropdown menu button (used when MenuId is set).
 - `ActionArgs` (object, e.g. {"radius": "4"}): Optional key/value arguments passed to the action when the button is clicked. Accessible as variables in the triggered action.
 
-**FireClientMediator**: Fires a client-side mediator event, allowing addons to trigger frontend event bus messages. The frontend sandbox must restrict which events are permitted.
+**ClientCommand**: For cards: runs a command of a panel in a player's browser, replies to the card that started the action, or sends an event to cards.
 
-- `EventName`: Name of the client mediator event to fire.
-- `Payload`: JSON payload to pass with the event. Supports %variable% substitution.
-- `Player`: Player to target. Pick one, or type a name / ID / %variable%. Leave empty to broadcast to all.
-
-**RunClientCommand**: Runs a targeted ClientMediator command (panel + command + data) on a specific player's client.
-
-- `Panel`: ClientMediator panel name to dispatch to (e.g. "BattleMap_token"). Only `BattleMap_token.CreateToken`, `BattleMap.FocusElement`, `Game.CreateNewPanel` and `addon_*` panels run; anything else is refused in the browser.
-- `Command`: ClientMediator command name to run on that panel (e.g. "CreateToken").
-- `Player`: Player to send the command to. Pick one, or type a name / ID / %variable%. Leave empty to broadcast to all — beware duplicated client-side effects (e.g. token creation) if every connected client would run the same command.
-- `Data`: JSON data to pass as the command's payload. Supports %variable% substitution — embed object/array variables unquoted since they're already valid JSON.
+- `Operation`: Run (default) a command of a panel; Reply to the card that started this action (it passed its panel's name as `replyTo`; without one nothing happens); or send an Event to cards that listen for it.
+- `Panel` (only for Operation Run): Only `BattleMap_token.CreateToken`, `BattleMap.FocusElement`, `Game.CreateNewPanel` and `addon_*` panels run; anything else is refused in the browser.
+- `Command` (only for Operation Run): Command to run on that panel (e.g. "CreateToken").
+- `EventName` (only for Operation Event): Name of the event.
+- `Player` (only for Operation Run, Event): Player to send it to: a name / ID / %variable%. Leave empty for everyone: beware that every connected browser then runs the command (e.g. each one makes a token).
+- `Data`: JSON data to send along. Put object and list variables in without quotes, as they're already JSON.
 
 **SendChat**: Sends a formatted message to the game chat. Use Template='Roll' after a RollDice step to display a styled roll card, 'BigNumber' for a large value, or 'Text' for a plain message. It can carry a button that runs another action.
 
@@ -524,15 +500,11 @@ Every step there is, with its arguments. Arguments are text and take tokens unle
 - `Operation`: Play (default; resumes a paused one), Pause or Stop the playlist for everyone; or move a playing one to its Next or Previous track.
 - `PlaylistId`: Music playlist. Pick one from the list, or type a playlist ID / %variable%.
 
-**PlaySound**: Plays a one-shot soundboard sound (an audio material) for a player or for everyone in the game.
+**Sound**: Plays a soundboard sound (an audio material) once, stops it, or stops every sound, for a player or for everyone.
 
-- `ResourceId`: Audio material to play. Pick one from the list, or type a resource ID / %variable%. You can copy an ID from the Materials panel (the "Copy ID" button).
-- `Player`: Player to play the sound for. Pick one, or type a name / ID / %variable%. Leave empty to play it for everyone connected to the game.
-
-**StopSound**: Stops a currently playing one-shot soundboard sound for a player or for everyone in the game.
-
-- `ResourceId`: Audio material to stop. Pick one from the list, or type a resource ID / %variable%. Must match the ID used by the Play Sound step / soundboard.
-- `Player`: Player to stop the sound for. Pick one, or type a name / ID / %variable%. Leave empty to stop it for everyone connected to the game.
+- `Operation`: Play (default) a sound once, Stop that sound, or StopAll: every soundboard sound. Music is the Playlist step's.
+- `ResourceId` (only for Operation Play, Stop): Audio material: a resource ID / %variable%.
+- `Player`: Player it is for: a name / ID / %variable%. Leave empty for everyone connected to the game.
 
 ### Network
 
@@ -584,6 +556,6 @@ Every step there is, with its arguments. Arguments are text and take tokens unle
 | Roll with `Math.random()` in a script for game results | RollDice, or `game.roll(formula)` in a script |
 | A Chat Command action (hook 19) without `hookFilter`, or one `If` chain for every command | `"hookFilter": "cast"`: only the listed commands reach it |
 | Rely on GmOnly to protect a GM action | RequirePermission on `%gameId%`, Edit, `StopIfDenied: true` |
-| Put API keys or passwords in steps | Nothing in an action is secret: other GMs can open it. Let a settings view save it with SetProperty `Protected: true` (after RequirePermission), and send it with SendRequest's `BearerTokenPropertyName` |
+| Put API keys or passwords in steps | Nothing in an action is secret: other GMs can open it. Let a settings view save it with Property `Set`, `Protected: true` (after RequirePermission), and send it with SendRequest's `BearerTokenPropertyName` |
 | Use GetData, GetDetail, SetDetail, Calculate, FilterCollection, QueryData, QueryProperties, SendCommand, `%v:`, `%dto:` | They no longer exist; see Find, the property steps, RunScript and section 2 |
 | Write ChangeMap, AddElement, UpdateElement, MoveElement, DeleteElement, CreateCard, DeleteCard, AddToTurnOrder, RemoveFromTurnOrder, SetInitiative, NextTurn, PreviousTurn, SortTurnOrder, ResetTurnOrder, GetTurnOrder, PlayPlaylist, PausePlaylist, StopPlaylist, SetResource, UpdateResource, ReadResource or DeleteResource | They still run, as Map, Element, Card, TurnOrder, Playlist or Material with an Operation; write that instead |

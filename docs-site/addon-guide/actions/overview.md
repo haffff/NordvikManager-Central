@@ -27,8 +27,9 @@ Actions are edited in *Addons → Actions*, and addons ship them as JSON files i
   "isEnabled": false,
   "content": [
     {
-      "Type": "GetPropertyValue",
+      "Type": "Property",
       "Data": {
+        "Operation": "Get",
         "Label": "Read ability modifier",
         "ParentId": "%cardId%",
         "PropertyName": "%attribute%_mod",
@@ -56,6 +57,7 @@ Actions are edited in *Addons → Actions*, and addons ship them as JSON files i
 - `content` holds the steps, run top to bottom. `Type` picks the step and `Data` holds its arguments.
   Every step is listed in the [step reference](./steps.md). *If* and *For Each* hold steps of their own
   (see [Blocks](#blocks)).
+- `settings` (optional) are values to change without touching the steps (see [Settings](./templates.md#settings)).
 - In an addon's files, `prefix` is replaced with the addon's key and `isEnabled` is ignored: addon actions
   are always enabled.
 - The `$schema` line lets editors check the file: an unknown field, a misspelt `Type` key or a missing
@@ -65,9 +67,10 @@ Actions are edited in *Addons → Actions*, and addons ship them as JSON files i
 
 Open *Addons → Actions*. Actions are listed by prefix on the left; a ⚡ marks actions with a trigger.
 
-- **New action.** Start empty, or from a template: an action on picked targets, an area effect the GM
-  confirms, a random card placed on the map, or damage to every token on the map. Change it from there.
-  Or pick **Paste JSON…** and paste an action: one exported with **Export JSON**, an action file from an
+- **Action templates.** The wand at the top of the list opens the template browser: pick one, fill in its
+  settings, choose how it starts and who can use it, and it makes the action (see
+  [Action templates](./templates.md)).
+- **New action.** Start empty, or pick **Paste JSON…** and paste an action: one exported with **Export JSON**, an action file from an
   addon, or one an AI assistant wrote (see [Developing with AI](../ai-guide.md#writing-single-actions)).
   The prefix and name come from the JSON unless you type them; a step that doesn't exist is named and
   nothing is created. A new action starts switched off: turn it on for its trigger to run it.
@@ -88,7 +91,7 @@ Open *Addons → Actions*. Actions are listed by prefix on the left; a ⚡ marks
   offers the variables too. RunScript's script gets a code editor.
 - **Inputs.** For an action without a trigger, names it uses but never sets (like `%cardId%`) are listed
   as its *inputs*: values the caller passes in.
-- **Settings tab.** Name, prefix, description, trigger, permission, export and delete.
+- **Settings tab.** The action's own [settings](./templates.md#settings), if it has any, then name, prefix, description, trigger, permission, export and delete.
 - **Saving.** `Ctrl+S` saves, `Ctrl+Z` / `Ctrl+Shift+Z` undo and redo. Switching to another action with
   unsaved changes asks first. If the panel is closed or the page reloads, the changes are kept and offered
   back the next time you open the action.
@@ -173,7 +176,7 @@ addon's JSON file nothing needs escaping:
 
 - `id`: the entity's id. Use it to hand the entity to a step, as above.
 - `name`: the entity's name.
-- anything else: the value of the entity's property with that name (the same values `GetPropertyValue`
+- anything else: the value of the entity's property with that name (the same values the *Property* step's `Get`
   reads). Only cards, maps, map elements and the game have properties; players, actions and resources
   answer just `id` and `name`. For the player who triggered the action, use `%playerColor%` and the other
   built-in variables.
@@ -185,7 +188,7 @@ addon's JSON file nothing needs escaping:
 - If two entities share a name, any one of them may be found. Give templates and other entities you look
   up unique names, or keep the id in a variable.
 - A property called `id` or `name` can't be read with `%q:`, because those words mean the entity's own id
-  and name. Use `GetPropertyValue` for it.
+  and name. Use the *Property* step's `Get` for it.
 - Only the game's own entities are found, and protected properties are never read.
 - When nothing is found, the token becomes empty text. Try a token in the **Query Resolver** at the bottom of
   the Actions panel: it shows the result, and lists the tokens that found nothing.
@@ -195,15 +198,15 @@ addon's JSON file nothing needs escaping:
 All tokens in an argument are filled in together, in a single pass. What a token turns into is never read as
 tokens again. If a variable holds the text `%q:card[Goblin].hp%`, for example a chat message a player typed,
 `%message%` gives exactly that text; the query inside it isn't run. To read a property whose name or entity
-comes from a variable, use `%q:{varName}.prop%` or the `GetPropertyValue` step.
+comes from a variable, use `%q:{varName}.prop%` or the *Property* step's `Get`.
 
 A few arguments are **not** filled in before the step runs, because the step fills them in itself at the
 right moment:
 
-- `DefaultValue` (SetVariable, GetPropertyValue): only used when the value comes out empty.
+- `DefaultValue` (SetVariable, Property): only used when the value comes out empty.
 - `Then` / `Else` / `Do` in *If* and *For Each*: their steps are filled in when they run, with the
   variables of that moment (a loop's item, what earlier steps of the block set).
-- `Properties` in *SetProperties*: split into lines first, so a value with line breaks stays one value.
+- `Properties` in *Property* `SetMany`: split into lines first, so a value with line breaks stays one value.
 - `Script` in *RunScript*: never filled in. Scripts read variables through `vars`.
 
 ### Blocks
@@ -218,7 +221,7 @@ They are part of the action:
 
 ```json
 { "Type": "ForEach", "Data": { "Collection": "targets", "ItemName": "target", "Do": [
-    { "Type": "SetProperty", "Data": { "ParentId": "%target.id%", "PropertyName": "blessed", "PropertyValue": "true" } }
+    { "Type": "Property", "Data": { "Operation": "Set", "ParentId": "%target.id%", "PropertyName": "blessed", "PropertyValue": "true" } }
 ] } }
 ```
 

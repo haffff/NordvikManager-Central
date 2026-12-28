@@ -52,6 +52,22 @@ An addon can run code in the game, so only install addons you trust.
 
 ![The Actions window with an action open](/img/user-guide/actions-editor.png)
 
+### Starting from a template
+
+The wand button (**Action templates**) opens a library of ready-made actions: area damage, initiative, a random card, a scene change, a sound and more.
+
+1. Search, or filter by **Category** and by where they're **From**: built in, your own (**My templates**), or an addon in this game.
+2. Pick one. **Before you use it** says when it does something to think about, such as connecting to the internet or deleting things.
+3. Fill in its settings, e.g. the damage dice.
+4. Choose **How it starts** (a right-click menu, a toolbar button, a chat command, an event) and whether players can use it too.
+5. **Create action.** It works at once, and it's yours: changing or removing the template later doesn't touch it.
+
+To change the dice later, open the action: its settings are at the top of the **Settings** tab. A menu item or button is put there by a second action named like the first with *(menu)* or *(button)*; delete both to be rid of it, and reload the game for the item to go.
+
+**Import file** adds a template someone gave you to **My templates**, which you have in all your games on this server. **Get more templates** opens the addons that bring some.
+
+### The editor
+
 - The list on the left groups actions by their **prefix** (usually the addon's name). **+** creates one.
 - **Settings:** **Name**, **Prefix (group)**, **Description**, **Trigger** (run it on an event, a *hook*, or only when called by name) and **Permission for all players** (who may run it).
 - **Steps:** add steps from the step picker (search for e.g. *roll*, *property*, *chat*), and fill in their fields. Each step has help.
