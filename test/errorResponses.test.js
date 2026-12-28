@@ -34,7 +34,7 @@ const VAGUE = [/^invalid value\.?$/i, /^internal server error\.?$/i, /^error\.?$
 
 // The routers this server mounts (routes/index.js); Express 5 doesn't keep a router's
 // mount path on its layer, so the route list matches layers against these.
-const MOUNTS = ['/api/user', '/api/gamelist', '/webrtc', '/api/addons', '/api/releases'];
+const MOUNTS = ['/api/user', '/api/gamelist', '/webrtc', '/api/addons', '/api/releases', '/api/content'];
 
 const PASSWORD = 'fuzz-password';
 
@@ -100,13 +100,14 @@ function baselineBody() {
     newPassword: 'new-password', currentPassword: 'wrong-password', nickname: 'Nick', login: 'nobody_here',
     token: 'no-such-token', refreshToken: 'no-such-token', refreshMode: 'cookie', sessionId: gameId, gameID: gameId,
     name: 'A game', summary: 'Short', description: 'Long', image: 'data:image/png;base64,AAAA', passwordRequired: false,
-    isPublic: false,
+    isPublic: false, title: 'A map', type: 'map', licence: 'cc0', author: 'Me', sourceUrl: 'https://example.com', tags: ['cave'],
+    mayShare: true, text: 'More', status: 'hidden', reason: 'Why', mayUpload: true,
   };
 }
 
 /** The requests each route gets. */
 function* requestsFor(route) {
-  const path = route.path.replace(':sessionId', 'no-such-session').replace(':key', 'no-such-key');
+  const path = route.path.replace(':sessionId', 'no-such-session').replace(':key', 'no-such-key').replace(':id', 'no-such-content');
   const queries = [
     '',
     '?page=abc&count=-1&hours=0&uses=-1',

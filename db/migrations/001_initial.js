@@ -68,6 +68,11 @@ function runMigration() {
     console.log('[migration] added email_confirmed_at/pending_email columns to users');
   }
 
+  if (!userColumns.some((c) => c.name === 'may_upload')) {
+    db.prepare('ALTER TABLE users ADD COLUMN may_upload INTEGER').run();
+    console.log('[migration] added may_upload column to users');
+  }
+
   // Invites outlive the account that made them: deleting a user used to delete every invite
   // they'd handed out (ON DELETE CASCADE). SQLite can't change a foreign key in place, so
   // the table is rebuilt once, with created_by nullable and set to NULL instead.
